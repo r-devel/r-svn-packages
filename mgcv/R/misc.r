@@ -10,14 +10,18 @@ mchol <- function(A) {
   if (inherits(cha,"try-error")) {
     R <- -1;attr(R,"rank") <- -1 ## signal rank deficient
   } else { 
-    R <- Matrix::triu(Matrix::expand1(cha,"L."))
-    p <- ncol(A)
-    if (length(cha@perm)==0) pivot <- 1:p else {
-    ## Matrix::Cholesky pivot convention differs between sparse and dense! 
-      pivot <- cha@perm + if (min(cha@perm)==0) 1 else 0
+    R <- suppressWarnings(try(Matrix::triu(Matrix::expand1(cha,"L.")),silent=TRUE))
+    if (inherits(R,"try-error")) {
+      R <- -1;attr(R,"rank") <- -1 ## signal rank deficient
+    } else {
+      p <- ncol(A)
+      if (length(cha@perm)==0) pivot <- 1:p else {
+      ## Matrix::Cholesky pivot convention differs between sparse and dense! 
+        pivot <- cha@perm + if (min(cha@perm)==0) 1 else 0
+      }  
+      attr(R,"pivot") <- pivot 
+      attr(R,"rank") <- p
     }  
-    attr(R,"pivot") <- pivot 
-    attr(R,"rank") <- p
   }  
   R ## R'R = H[pivot,pivot]
 } ## mchol

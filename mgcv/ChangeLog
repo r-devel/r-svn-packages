@@ -32,6 +32,9 @@ present, and reparameterization needs checking (also for bam).
 * Fix to smoothCon to handle penalty square roots properly when they are 
   present and select=TRUE (could cause an error with select=TRUE). Thanks to
   Gavin Simpson. 
+
+* mchol() now catches errors in extracting the Cholesky factor after the 
+  Cholesky call. Thanks to Aki Vehtari. 
 	
 1.9-5
 
