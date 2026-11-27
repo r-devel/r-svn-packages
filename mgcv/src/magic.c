@@ -370,13 +370,14 @@ void magic(double *y,double *X,double *sp0,double *def_sp,double *S,double *H,do
  */
 { int *pi,*pivot,q,n,autoinit,ScS,m,mp,i,j,tp,k,use_sd=0,rank,converged,iter=0,ok,*cucS,
     gcv,try,fit_call=0,step_fail=0,max_half,*spok,def_supplied,use_dsyevd=0, // try 0 re MKL problem
-    L_exists,True=1,False=0;
+    L_exists,True=1,False=0,nt0=1;
   double *sp=NULL,*p,*p1,*p2,*tau,xx,*y1,*y0,yy,**Si=NULL,*work,score,*sd_step,*n_step,*U1,*V,*d,**M,**K,
          *VS,*U1U1,**My,**Ky,**yK,*dnorm,*ddelta,**d2norm,**d2delta,norm,delta,*grad,**hess,*nsp,
     min_score,*step,d_score=1e10,*ev=NULL,*u,msg=0.0,Xms,*rSms,*bag,*bsp,sign,*grad1,*u0,*R;
   #ifdef OPENMP_ON
   m = omp_get_num_procs(); /* detected number of processors */
   if (*nt > m || *nt < 1) *nt = m; /* no point in more threads than m */
+  nt0 = omp_get_max_threads(); /* store this to restore it */
   omp_set_num_threads(*nt); /* set number of threads to use */
   #else
   *nt = 1;
@@ -443,9 +444,12 @@ void magic(double *y,double *X,double *sp0,double *def_sp,double *S,double *H,do
   autoinit=0;for (p=sp0;p<sp0+mp;p++) if (*p <=0.0) { autoinit=1;break;} /* autoinitialize s.p.s? */ 
   def_supplied=1; for (p=def_sp;p<def_sp+mp;p++) if (*p <=0.0) { def_supplied=0;break;} 
 
-  if (L_exists&&!def_supplied) 
+  if (L_exists&&!def_supplied) {
+    #ifdef OPENMP_ON
+    omp_set_num_threads(nt0); /* reset number of threads back to on entry value */
+    #endif
     error(_("magic requires smoothing parameter starting values if L supplied"));
-  
+  }
   /* extract the R factor, to get a norm for X, and for returning later */
   R = (double *)CALLOC((size_t)q*q,sizeof(double));
   getRpqr(R,X,&n,&q,&q,nt);
@@ -562,7 +566,12 @@ void magic(double *y,double *X,double *sp0,double *def_sp,double *S,double *H,do
   { converged=0;iter=0;
     while (!converged)
     { iter++;
-      if (iter>400) error(_("magic, the gcv/ubre optimizer, failed to converge after 400 iterations."));
+      if (iter>400) {
+	#ifdef OPENMP_ON
+        omp_set_num_threads(nt0); /* reset number of threads back to on entry value */
+        #endif
+	error(_("magic, the gcv/ubre optimizer, failed to converge after 400 iterations."));
+      } 
       if (iter>1||(autoinit&&!def_supplied)) ok=1; /* try out step */
       else ok=0; /* no step to try yet */
       try=0; 
@@ -699,7 +708,9 @@ void magic(double *y,double *X,double *sp0,double *def_sp,double *S,double *H,do
 
   pivoter(V,&q,&q,pivot,&True,&True); /* unpivoting the columns of R1 */
   for (p1=X,p2=V,p=V+q*q;p2<p;p1++,p2++) *p1 = *p2; /* copy back to X */
-
+  #ifdef OPENMP_ON
+  omp_set_num_threads(nt0); /* reset number of threads back to on entry value */
+  #endif
   FREE(tau);FREE(pivot);FREE(work);FREE(y0);FREE(y1);
   FREE(U1);FREE(V);FREE(d);FREE(sd_step);
   FREE(n_step);FREE(R);FREE(cucS);

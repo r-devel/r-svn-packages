@@ -22,6 +22,13 @@ present, and reparameterization needs checking (also for bam).
 	discretizaton to that used in fitting when predicting
 
 1.9-6
+
+* mgcv openmp code now resets the number of threads used to those set on 
+  entry, on exit. Thanlks to Ambroise Warney. 
+
+* predict.bam fixed so that 'exclude' works when cluster computing. Thanks to
+  Matthew Bass.  
+
 	
 1.9-5
 

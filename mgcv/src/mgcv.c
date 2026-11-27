@@ -1,7 +1,7 @@
 /* Source code for mgcv.dll/.so multiple smoothing parameter estimation code,
 suitable for interfacing to R 
 
-Copyright (C) 2000-2012 Simon N. Wood  simon.wood@r-project.org
+Copyright (C) 2000-2026 Simon N. Wood  simon.wood@r-project.org
 
 This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License

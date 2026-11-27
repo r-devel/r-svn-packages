@@ -1417,7 +1417,7 @@ pabapr <- function(arg) {
 ## function for parallel calling of predict.gam
 ## QUERY: ... handling?
   predict.gam(arg$object,newdata=arg$newdata,type=arg$type,se.fit=arg$se.fit,terms=arg$terms,
-                        block.size=arg$block.size,newdata.guaranteed=arg$newdata.guaranteed,
+              exclude=arg$exclude,block.size=arg$block.size,newdata.guaranteed=arg$newdata.guaranteed,
                         na.action=arg$na.action)
 }
 

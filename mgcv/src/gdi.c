@@ -2057,9 +2057,10 @@ void gdi2(double *X,double *E,double *Es,double *rS,double *U1,
     n_work,deriv2,neg_w=0,*nind,nr,True=1,False=0,ML=0; 
  
   #ifdef OPENMP_ON
-  int m;
+  int m,nt0=1;
   m = omp_get_num_procs(); /* detected number of processors */
   if (*nt > m || *nt < 1) *nt = m; /* no point in more threads than m */
+  nt0 = omp_get_max_threads(); /* restore at end */
   omp_set_num_threads(*nt); /* set number of threads to use */
   #else
   *nt = 1;
@@ -2302,6 +2303,9 @@ void gdi2(double *X,double *E,double *Es,double *rS,double *U1,
 
   *rank_est = rank;
 
+  #ifdef OPENMP_ON
+  omp_set_num_threads(nt0); /* restore to initial value */
+  #endif
   if (*deriv) { 
     FREE(eta1);
     if (*type==0) FREE(Tk);
@@ -2439,12 +2443,13 @@ void gdi1(double *X,double *E,double *Es,double *rS,double *U1,
     ldetXWXS=0.0,reml_penalty=0.0,bSb=0.0,*R,*Rh,
     *alpha1,*alpha2,*raw,*Q1,*nulli;
   int i,j,k,*pivot=NULL,*pivot1,ScS,*pi,rank,tp,bt,ct,iter=0,m,one=1,
-    n_2dCols=0,n_b2,n_drop,*drop,nt1,
+    n_2dCols=0,n_b2,n_drop,*drop,nt1,nt0=1,
       n_eta1=0,n_eta2=0,n_work,deriv2,neg_w=0,*nind,nr,True=1,False=0; 
   
   #ifdef OPENMP_ON
   m = omp_get_num_procs(); /* detected number of processors */
   if (*nt > m || *nt < 1) *nt = m; /* no point in more threads than m */
+  nt0 = omp_get_max_threads(); /* store to restore at end */
   omp_set_num_threads(*nt); /* set number of threads to use */
   #else
   *nt = 1;
@@ -2842,7 +2847,9 @@ void gdi1(double *X,double *E,double *Es,double *rS,double *U1,
   }
 
   if (*REML) {*rank_tol = reml_penalty;*conv_tol = bSb;}
-
+  #ifdef OPENMP_ON
+  omp_set_num_threads(nt0); /* restore initial value */
+  #endif
   *deriv = iter; /* the number of iteration steps taken */
 } /* end of gdi1() */
 
@@ -2936,8 +2943,8 @@ void pls_fit1(double *y,double *X,double *w,double *wy,double *E,double *Es,int 
   double *z,*WX,*tau,Rcond,xx,zz,zz1,*work,*Q,*Q1,*IQ,*raw,*d,*Vt,*p0,*p1,
     *R1,*tau1,Rnorm,Enorm,*R,*Xp;
   #ifdef OPENMP_ON
-  int m;
- 
+  int m,nt0=1;
+  nt0 = omp_get_max_threads(); /* store to restore later */
   m = omp_get_num_procs(); /* detected number of processors */
   if (*nt > m || *nt < 1) *nt = m; /* no point in more threads than m */
   omp_set_num_threads(*nt); /* set number of threads to use */
@@ -3073,6 +3080,9 @@ void pls_fit1(double *y,double *X,double *w,double *wy,double *E,double *Es,int 
         FREE(Vt);FREE(d);FREE(pivot);FREE(tau);
         FREE(nind);FREE(raw);FREE(z);FREE(work);FREE(WX);
         FREE(tau1);FREE(pivot1);FREE(R);if (n_drop) FREE(drop);
+	#ifdef OPENMP_ON
+        omp_set_num_threads(nt0); /* restore initial value */
+        #endif
         return;
       }
       if (d[i]<=0) d[i]=0.0; else d[i] = 1/d[i];
@@ -3167,6 +3177,9 @@ void pls_fit1(double *y,double *X,double *w,double *wy,double *E,double *Es,int 
   FREE(R);FREE(pivot1);FREE(tau1);  FREE(work);
   if (n_drop) FREE(drop);
   if (neg_w) { FREE(nind);FREE(d);FREE(Vt);}
+  #ifdef OPENMP_ON
+  omp_set_num_threads(nt0); /* restore initial value */
+  #endif
 } /* end pls_fit1 */
 
 
