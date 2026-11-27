@@ -4750,6 +4750,7 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
         need.full <- FALSE ## matrix is already a suitable diagonal
         if (p>rank) for (i in 1:length(sml)) {
           sml[[i]]$S[[2]] <- diag(c(rep(0,rank),rep(1,p-rank)))
+	  if (!is.null(sml[[i]]$D)) sml[[i]]$D[[2]] <- sml[[i]]$S[[2]]
           sml[[i]]$rank[2] <- p-rank
           sml[[i]]$S.scale[2] <- 1 
           sml[[i]]$null.space.dim <- 0
@@ -4768,6 +4769,7 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
         M <- length(sm$S)
         for (i in 1:length(sml)) {
           sml[[i]]$S[[M+1]] <- Sf
+	  if (!is.null(sml[[i]]$D)) sml[[i]]$D[[M+1]] <- U
           sml[[i]]$rank[M+1] <- sum(ind)
           sml[[i]]$S.scale[M+1] <- 1
           sml[[i]]$null.space.dim <- 0
