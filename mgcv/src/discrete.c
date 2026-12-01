@@ -1732,7 +1732,7 @@ void XWXd(double *XWX,double *X,double *w,int *k,int *ks, int *m,int *p, ptrdiff
 
 
 
-ptrdiff_t XWXijspace(int i,int j,int r,int c,int *k, int *ks, int *m, int *p,int nx,int n,int *ts,
+ptrdiff_t XWXijspace(int i,int j,int r,int c,int *k, int *ks, int *m, int *p,int nx, ptrdiff_t n,int *ts,
 		     int *dt,int nt, int tri,int xvx) {
 /*  computes working memory requirement of XWXijs/XVXijs (xvx=0/1) for given block - called by XWXspace below
 */

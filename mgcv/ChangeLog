@@ -23,6 +23,9 @@ present, and reparameterization needs checking (also for bam).
 
 1.9-6
 
+* fix of an incorrect type (int in place of ptrdiff_t) C error that could 
+  cause a crash on very large bam models - thanks to Dave Miller 
+
 * mgcv openmp code now resets the number of threads used to those set on 
   entry, on exit. Thanlks to Ambroise Warney. 
 
