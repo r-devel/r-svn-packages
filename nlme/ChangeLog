@@ -1,3 +1,9 @@
+2026-12-07  Sebastian Meyer  <Sebastian.Meyer@R-project.org>
+
+	* po/*.po: update French, German, and Polish message translations
+	and add Spanish, thanks to a patch from Beatriz Milz based on
+	contributions at <https://translate.rx.studio/>.
+
 2026-11-16  Sebastian Meyer  <Sebastian.Meyer@R-project.org>
 
 	* R/lmList.R (intervals.lmList): failed for pool=FALSE,
