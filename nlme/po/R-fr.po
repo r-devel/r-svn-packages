@@ -8,15 +8,14 @@ msgstr ""
 "Project-Id-Version: nlme 3.1-65\n"
 "Report-Msgid-Bugs-To: bugs@r-project.org\n"
 "POT-Creation-Date: 2026-03-27 15:40\n"
-"PO-Revision-Date: 2014-03-30 08:37+0100\n"
-"Last-Translator: Philippe Grosjean <phgrosjean@sciviews.org>\n"
+"PO-Revision-Date: 2026-11-29 23:25+0100\n"
+"Last-Translator: Christian Wiat <christianWiat@users.noreply.translate.rx.studio>\n"
 "Language-Team: French <R-core@r-project.org>\n"
 "Language: fr\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"X-Generator: Poedit 1.6.4\n"
 
 msgid "not implemented for \"nlme\" objects"
 msgstr "Pas implémenté pour des objets \"nlme\""
@@ -27,12 +26,13 @@ msgstr "Pas implémenté pour des niveaux multiples d'imbrication"
 msgid "individual %s was not used in the fit"
 msgstr "l'individu %s n'a pas été utilisé dans l'ajustement"
 
-#, fuzzy
 msgid "not implemented for uncorrelated errors"
-msgstr "Pas implémenté pour des objets \"nlme\""
+msgstr "non implémenté pour des erreurs décorellées"
 
 msgid "not implemented for correlation structures without a grouping factor"
 msgstr ""
+"non implémenté pour les structures de corrélation sans facteur de "
+"regroupement"
 
 msgid "do not know how to calculate correlation matrix of %s object"
 msgstr "Incapable de calculer la matrice de corrélation de l'objet %s"
@@ -51,6 +51,8 @@ msgid ""
 "'sumLenSq := sum(table(groups)^2)' = %g is too large.\n"
 " Too large or no groups in your correlation structure?"
 msgstr ""
+"'sumLenSq := sum(table(groups)^2)' = %g est trop grand.\n"
+".Trop grands ou pas de groupes dans votre structure de corrélation ?"
 
 msgid "cannot change 'form'"
 msgstr "Impossible de changer 'form'"
@@ -128,7 +130,7 @@ msgid "parameter in AR(1) structure must be between -1 and 1"
 msgstr "Le paramètre dans la structure AR(1) doit se situer entre - 1 et 1"
 
 msgid "'sumLenSq' = %g is too large (larger than maximal integer)"
-msgstr ""
+msgstr "'sumLenSq' = %g est trop grand (plus grand que l’entier maximal)"
 
 msgid "cannot change the length of the parameter of a \"corAR1\" object"
 msgstr "Impossible de changer la longueur des paramètres d'un objet \"corAR1\""
@@ -156,9 +158,8 @@ msgstr "l'ordre autorégressif doit être un entier positif ou nul"
 msgid "moving average order must be a non-negative integer"
 msgstr "l'ordre de la moyenne mobile doit être un entier positif ou nul"
 
-#, fuzzy
 msgid "at least one of 'p' and 'q' must be > 0"
-msgstr "les valeurs initiales pour 'varIdent' doivent être > 0"
+msgstr "au moins une des valeurs 'p' ou 'q' doit être > 0"
 
 msgid "initial value for parameter of wrong length"
 msgstr "la valeur initiale du paramètre est de la mauvaise taille"
@@ -173,16 +174,16 @@ msgid "cannot change the length of the parameter of a \"corARMA\" object"
 msgstr ""
 "impossible de changer la longueur des paramètres d'un objet \"corARMA\""
 
-#, fuzzy
 msgid ""
 "covariate must have unique integer values within groups for \"corARMA\" "
 "objects"
 msgstr ""
-"la covariable doit avoir des valeurs uniques pour les intragroupes des "
-"objets \"corARMA\""
+"la covariable doit avoir des valeurs entières uniques dans les groupes "
+"d'objets \"corARMA\""
 
 msgid "\"corARMA\" order (%g, %g) exceeds maximum lag in data (%g)"
 msgstr ""
+"la série \"corARMA\" (%g, %g) dépasse la latence maximale des données (%g)"
 
 msgid "parameter in \"corCompSymm\" structure must be < 1 in absolute value"
 msgstr ""
@@ -206,8 +207,7 @@ msgid "cannot have zero distances in \"corSpatial\""
 msgstr "distances nulles non autorisées dans \"corSpatial\""
 
 msgid "'range' must be > 0 in \"corSpatial\" initial value"
-msgstr ""
-"l'étendue des valeurs initiales ('range') dans \"corSpatial\" doit être > 0 "
+msgstr "'range' dans la valeur initiale de \"corSpatial\" doit être > 0"
 
 msgid "initial value for \"corSpatial\" parameters of wrong dimension"
 msgstr ""
@@ -245,7 +245,7 @@ msgid "model must be a formula of the form \"resp ~ pred\""
 msgstr "le modèle doit être une formule de la forme \"resp ~ pred\""
 
 msgid "offset() terms are not supported"
-msgstr ""
+msgstr "Les termes offset() ne sont pas pris en charge"
 
 msgid "no coefficients to fit"
 msgstr "pas de coefficients à ajuster"
@@ -298,7 +298,7 @@ msgid "'nint' is not consistent with 'breaks'"
 msgstr "'nint' n'est pas consistant avec 'breaks'"
 
 msgid "Within-group std. dev. must be a positive numeric value"
-msgstr ""
+msgstr "L’écart type au sein du groupe doit être une valeur numérique positive"
 
 msgid "'object' must be a formula"
 msgstr "'object' doit être une formule"
@@ -358,7 +358,7 @@ msgstr ""
 "le premier argument de 'nmGroupedData' doit être une formule à deux membres"
 
 msgid "single group not supported -- use groupedData()"
-msgstr ""
+msgstr "groupe unique non pris en charge -- utilisez groupedData()"
 
 msgid "'subset' ignored with single grouping factor"
 msgstr ""
@@ -397,9 +397,10 @@ msgid "'asTable' can only be used with balanced 'groupedData' objects"
 msgstr ""
 "'asTable' ne peut être utilisé qu'avec des objets 'groupedData' balancés"
 
-#, fuzzy
 msgid "'data' argument not used, but taken from groupedData object"
-msgstr "le second argument doit être un objet 'groupedData'"
+msgstr ""
+"l'argument 'data' n'est pas utilisé mais il est récupéré de l'objet "
+"'groupedData'"
 
 msgid "multiple levels not allowed"
 msgstr "niveaux multiples non permis"
@@ -515,9 +516,8 @@ msgstr ""
 "'L' ne peut que prendre en compte des effets fixes ayant même degré de "
 "liberté au dénominateur"
 
-#, fuzzy
 msgid "objects must inherit from classes %s, or %s"
-msgstr "l'objet doit hériter de la classe %s ou %s"
+msgstr "les objets doivent hériter des classes %s ou %s"
 
 msgid ""
 "some fitted objects deleted because response differs from the first model"
@@ -549,13 +549,13 @@ msgstr "tous les objets ajustés doivent utiliser le même nombre d'observations
 msgid "only single level allowed"
 msgstr "seul un niveau est autorisé"
 
-#, fuzzy
 msgid ""
 "cannot get confidence intervals on var-cov components: %s\n"
 " Consider '%s'"
 msgstr ""
-"impossible de calculer un intervalle de confiance sur les composantes var-"
-"cov : %s"
+"impossible de calculer les intervalles de confiance sur les composantes de "
+"var-cov : %s\n"
+" Considérer '%s'"
 
 msgid "covariate must have a level attribute when groups are present"
 msgstr ""
@@ -572,7 +572,7 @@ msgstr ""
 "formule"
 
 msgid "'form' must be a formula when not NULL"
-msgstr "'form' doit être une formule, lorsqu'il n'est pas NULL."
+msgstr "'form' doit être une formule, lorsqu'il n'est pas NULL"
 
 msgid "only single effects allowed in left side of 'form'"
 msgstr "seul un effet est permis dans le membre de gauche de 'form'"
@@ -627,7 +627,7 @@ msgid "cannot omit grouping factor without 'form'"
 msgstr "le facteur utilisé pour le regroupement ne peut être omis sans 'form'"
 
 msgid "no degrees of freedom for estimating std. dev."
-msgstr "aucun nombre de degrés de liberté pour l'estimation de l'écart type"
+msgstr "aucun nombre de degrés de liberté pour l'estimation de l'écart type."
 
 msgid ""
 "data argument to \"data.frame\" method for 'getGroups' does not make sense"
@@ -764,16 +764,16 @@ msgstr ""
 "niveau %s"
 
 msgid "Iteration %d, LME step: nlminb() did not converge (code = %d)."
-msgstr ""
+msgstr "Itération %d, étape LME : nlminb() n’a pas convergé (code = %d)."
 
 msgid "Do increase 'msMaxIter'!"
-msgstr ""
+msgstr "Augmentez 'msMaxIter' !"
 
 msgid "PORT message:"
-msgstr ""
+msgstr "Message PORT :"
 
 msgid "Iteration %d, LME step: nlm() did not converge (code = %d)."
-msgstr ""
+msgstr "Itération %d, étape LME : nlm() n’a pas convergé (code = %d)."
 
 msgid "step halving factor reduced below minimum in PNLS step"
 msgstr ""
@@ -1125,10 +1125,8 @@ msgstr ""
 "toutes les variables utilisées dans 'formula' doivent aussi se retrouver "
 "dans 'data'"
 
-#, fuzzy
 msgid "ignoring initial values (no grouping factor)"
-msgstr ""
-"'subset' ignoré lors de l'utilisation d'un seul facteur pour le regroupement"
+msgstr "valeurs initiales ignorées (pas de facteur de regroupement)"
 
 msgid "initial values must have group names in 'varIdent'"
 msgstr ""
@@ -1259,15 +1257,17 @@ msgstr ""
 "initialisés"
 
 msgid "deviance undefined for REML fit"
-msgstr ""
+msgstr "déviance indéfinie pour l’ajustement REML"
 
 msgid "AIC undefined for REML fit"
-msgstr ""
+msgstr "AIC non défini pour un ajustement REML"
 
 msgid ""
 "not (yet) implemented.  Contributions are welcome; use intervals() instead "
 "(for now)"
 msgstr ""
+"pas (encore) implémenté.  Les contributions sont les bienvenues ; utiliser "
+"intervals() à la place (pour l’instant)"
 
 msgid "term %s not matched"
 msgid_plural "terms %s not matched"
@@ -1286,13 +1286,13 @@ msgstr[1] "effets %s incohérent"
 
 msgid "supplied %d starting value, need %d"
 msgid_plural "supplied %d starting values, need %d"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "valeur de départ fournie %d, besoin %d"
+msgstr[1] "valeurs de départ fournies %d, besoin %d"
 
 msgid "%s not found in data"
 msgid_plural "%s not found in data"
 msgstr[0] "%s non trouvé dans les données"
-msgstr[1] "%s non trouvé dans les données"
+msgstr[1] "%s non trouvés dans les données"
 
 msgid "nonexistent level %s"
 msgid_plural "nonexistent levels %s"
