@@ -3,7 +3,7 @@ msgstr ""
 "Project-Id-Version: nlme 3.1-115\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2024-06-06 12:49+0200\n"
-"PO-Revision-Date: 2012-05-29 07:55+0100\n"
+"PO-Revision-Date: 2025-06-22 15:37+0000\n"
 "Last-Translator: Łukasz Daniel <lukasz.daniel@gmail.com>\n"
 "Language-Team: Łukasz Daniel <lukasz.daniel@gmail.com>\n"
 "Language: pl_PL\n"
@@ -27,7 +27,7 @@ msgstr "Nieznana klasa przestrzennej korelacji"
 
 #: nlme.c:468
 msgid "First observation on an individual must have a dose"
-msgstr "Pierwsza obserwacja jednostki musi mieć zamknięcie"
+msgstr "Pierwsza obserwacja danej jednostki musi mieć ustaloną dawkę"
 
 #: nlmefit.c:426
 #, c-format
@@ -39,10 +39,11 @@ msgstr "Osobliwość w 'backsolve' na poziomie %ld, blok %ld"
 msgid ""
 "Too many parameters for finite-difference Hessian; npar = %d, nTot = %g."
 msgstr ""
+"Zbyt wiele parametrów dla skończonej różnicy hesjanu; npar = %d, nTot = %g."
 
 #: nlmefit.c:575 nlmefit.c:756
 msgid "Overfitted model!"
-msgstr ""
+msgstr "Przeszacowany model!"
 
 #: nlmefit.c:601
 msgid "analytic gradient is not available with matrix logarithm"
@@ -60,12 +61,14 @@ msgstr ""
 "%d]"
 
 #: nlmefit.c:949
-#, fuzzy, c-format
+#, c-format
 msgid ""
 "Unable to form Cholesky decomposition: the leading minor of order %d is not "
 "pos.def."
-msgstr "Nie można uformować dekompozycji Cholesky'ego"
+msgstr ""
+"Nie można utworzyć dekompozycji Cholesky'ego: wiodący minor rzędu %d nie "
+"jest dodatnio określony."
 
 #: nlmefit.c:981
 msgid "Haven't written the compound symmetry case for this yet"
-msgstr "Jak na razie nie została napisany przypadek dla tej złożonej symetrii"
+msgstr "Jak na razie nie został napisany przypadek dla tej złożonej symetrii"
