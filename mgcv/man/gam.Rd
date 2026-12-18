@@ -68,7 +68,7 @@ which \code{gam} is called.}
           of `options', and is `na.fail' if that is unset.  The
           ``factory-fresh'' default is `na.omit'.}
 
-\item{offset}{Can be used to supply a model offset for use in fitting. Note
+\item{offset}{Can be used to supply a model offset for use in fitting (single formula models only). Note
 that this offset will always be completely ignored when predicting, unlike an offset 
 included in \code{formula} (this used to conform to the behaviour of
 \code{lm} and \code{glm}).}

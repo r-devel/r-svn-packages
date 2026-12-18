@@ -2228,7 +2228,11 @@ gam <- function(formula,family=gaussian(),data=list(),weights=NULL,subset=NULL,n
      G <- eval(cl,parent.frame()) ## NOTE: cl probaby needs modifying in G to work properly (with fit=FALSE reset?? also below??)
    }
    if (is.null(G)) {
-    ## create model frame..... 
+    ## create model frame.....
+    if (is.list(formula)&&!is.null(offset)) {
+      offset <- NULL
+      warning('offsets must be supplied in formulae for this model')
+    }
     gp <- interpret.gam(formula) # interpret the formula 
     cl <- match.call() # call needed in gam object for update to work
     mf <- match.call(expand.dots=FALSE)

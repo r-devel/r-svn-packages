@@ -1,7 +1,7 @@
 ## (c) Simon N. Wood 2011-2023
 ## Many of the following are simple wrappers for C functions
 
-mchol <- function(A) {
+mchol <- function(A,cache=NULL) {
 ## Simple wrapper for Matrix sparse Cholesky routine. Basically restores the
 ## functionality of Matrix::chol that vanished when the maintainers decided
 ## not to return the pivot sequence from Matrix::chol(foo, pivot=TRUE) (?!)
@@ -21,6 +21,10 @@ mchol <- function(A) {
       }  
       attr(R,"pivot") <- pivot 
       attr(R,"rank") <- p
+      if (!is.null(cache)) {
+        if (cache=="t"||cache=="T") attr(R,"t") <- t(R) else
+	if (cache=="full") attr(R,"full") <- cha
+      }
     }  
   }  
   R ## R'R = H[pivot,pivot]

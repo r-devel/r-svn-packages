@@ -97,7 +97,7 @@ void tpsE(matrix *E,matrix *X,int m,int d)
 }
 
 
-void gen_tps_poly_powers(int *pi /* **pi */,int *M,int *m, int *d)
+void gen_tps_poly_powers(int *pi,int *M,int *m, int *d)
 
 /* generates the sequence of powers required to specify the M polynomials spanning the 
    null space of the penalty of a d-dimensional tps with wiggliness penalty order m 

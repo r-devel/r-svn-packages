@@ -6,17 +6,18 @@
 }
 
 \usage{
-mchol(A)
+mchol(A,cache=NULL)
 }
 \arguments{
 \item{A}{A sparse matrix suitable for passing to \code{Cholesky} function from the \code{Matrix} package.}
+\item{cache}{if \code{"t"} or \code{"T"} returns the transpose of the returned matrix as \code{"t"} attribute, if \code{"full"} returns the underlying \code{Cholesky} factorization object as \code{"full"} attribute (no point having both!).}
 }
 
 \value{
-If \code{A} is positive definite then the upper triangular Cholesky factor matrix, with \code{"pivot"} attribute and \code{"rank"} attribute which is the diminsion of \code{A}. Otherwise \code{-1} with \code{"rank"} attribute \code{-1}.
+If \code{A} is positive definite then the upper triangular Cholesky factor matrix, with \code{"pivot"} attribute and \code{"rank"} attribute which is the diminsion of \code{A}. May have other attributes as specified by \code{cache} argument. Otherwise \code{-1} with \code{"rank"} attribute \code{-1}.
 }
 
-\details{The \code{Matrix} version of \code{chol} performs sparse Cholesky decomposition with sparsity maintaining pivoting, but no longer returns the pivot vector, rendering the returned factor useless for many purposes. This wrapper function simply fixes this. It also ensures that there are no numerical zeroes below the leading diagonal (not the default behaviour of \code{expand1}, which can put some numerical zeroes there, in place of structural ones, at least at version 1.6-5). Calls \code{chol(A,pivot=TRUE)} if \code{A} inherits from class \code{matrix}. 
+\details{The \code{Matrix} version of \code{chol} performs sparse Cholesky decomposition with sparsity maintaining pivoting, but no longer returns the pivot vector, rendering the returned factor useless for many purposes. This wrapper function simply fixes this. It also ensures that there are no numerical zeroes below the leading diagonal (not the default behaviour of \code{expand1}, which can put some numerical zeroes there, in place of structural ones, at least at version 1.6-5). Calls \code{chol(A,pivot=TRUE)} if \code{A} inherits from class \code{matrix}. For many, but not all, purposes it is better to use \code{Cholesky} directly.
 }
 
 %- maybe also `usage' for other objects documented here.

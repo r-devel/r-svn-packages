@@ -75,7 +75,7 @@ lpi.contract <- function(x,lpi,type="rc",trailing=TRUE) {
 } ## lpi.contract
 
 mvn <- function(d=2) { 
-## Extended family object for multivariate normal additive model.
+## General family object for multivariate normal additive model.
   if (d<2) stop("mvn requires 2 or more dimensional data")
   stats <- list()
   for (i in 1:d) {
@@ -216,17 +216,11 @@ mvn <- function(d=2) {
         nsp = ncol(d1b)
         dH = numeric(nsp*nb^2)
       }
-      #cat("\nderiv=",deriv,"  lpstart=",lpstart," dim(y) = ",dim(y),
-      #    "\ndim(XX)=",dim(attr(X,"XX"))," m=",m," nsp=",nsp,"\n")
       ll <- 0.0;lb <- numeric(nb);lbb <- numeric(nb^2)
-    #  oo <- .C("mvn_ll",y=as.double(t(y)),X=as.double(X),XX=as.double(attr(X,"XX")),
-    #           beta=as.double(coef),n=as.integer(nrow(X)),
-    #           lpi=as.integer(lpstart-1),m=as.integer(m),ll=as.double(ll),lb=as.double(lb),
-    #           lbb=as.double(lbb), dbeta = as.double(d1b), dH = as.double(dH), 
-    #           deriv = as.integer(nsp>0),nsp = as.integer(nsp),nt=as.integer(1),PACKAGE="mgcv")
-    #  lb <- oo$lb;lbb <- matrix(oo$lbb,nb,nb);ll <- oo$ll;dH1 <- oo$dH
       storage.mode(y) <- "double"
+      
       .Call("mvnll",t(y),X,attr(X,"XX"),coef,as.integer(lpstart-1),ll,lb,lbb,d1b,dH,as.integer(nsp>0),nsp,1L,PACKAGE="mgcv")
+
       dH1 <- dH;lbb <- matrix(lbb,nb,nb)
       if (overlap) { ## need to apply lpi contraction
         lb <- lpi.contract(lb,lpi0)

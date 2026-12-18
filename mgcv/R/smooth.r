@@ -1341,8 +1341,8 @@ smooth.construct.tp.smooth.spec <- function(object,data,knots)
   dd <- min(object$dim,length(def.k))
   if (object$bs.dim[1]<0) object$bs.dim <- M+def.k[dd] ##10*3^(object$dim-1) # auto-initialize basis dimension
   k<-object$bs.dim 
-  if (k<M+1) # essential or construct_tprs will segfault, as tprs_setup does this
-  { k<-M+1
+  if (k<M+1) { # essential or construct_tprs will segfault, as tprs_setup does this
+    k<-M+1
     object$bs.dim<-k
     warning("basis dimension, k, increased to minimum possible\n")
   }
@@ -3300,21 +3300,11 @@ smooth.construct.ds.smooth.spec <- function(object,data,knots)
     nu <- nrow(xu)  ## number of unique locations
     if (n > xtra$max.knots) { ## then there *may* be too many data      
       if (nu>xtra$max.knots) { ## then there is really a problem 
-        rngs <- temp.seed(xtra$seed)
-        #seed <- try(get(".Random.seed",envir=.GlobalEnv),silent=TRUE) ## store RNG seed
-        #if (inherits(seed,"try-error")) {
-        #  runif(1)
-        #  seed <- get(".Random.seed",envir=.GlobalEnv)
-        #}
-        #kind <- RNGkind(NULL)
-        #RNGkind("default","default")
-        #set.seed(xtra$seed) ## ensure repeatability
+        rngs <- temp.seed(xtra$seed) ## ensure repeatability
         nk <- xtra$max.knots ## going to create nk knots
         ind <- sample(1:nu,nk,replace=FALSE)  ## by sampling these rows from xu
         knt <- as.numeric(xu[ind,])  ## ... like this
 	temp.seed(rngs)
-        #RNGkind(kind[1],kind[2])
-        #assign(".Random.seed",seed,envir=.GlobalEnv) ## RNG behaves as if it had not been used
       } else { 
         knt <- xu;nk <- nu
       } ## end of large data set handling
