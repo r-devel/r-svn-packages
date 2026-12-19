@@ -554,7 +554,7 @@ SEXP Rncv(SEXP x, SEXP r, SEXP W1, SEXP W2, SEXP DB, SEXP DW, SEXP rS, SEXP IND,
 	*wxp = xx*w2ki;
 	*dp = xx*alpha;
       }
-      if (alpha<0) {
+      if (w2ki<0) {
 	j=1; /* update */
       } else {/* downdate */
         for (p0=Rb+p2*tid,p3=R0+p2*tid,j=0;j<p;j++,p0+=p,p3+=p) for (l=0;l<=j;l++) p0[l] = p3[l]; /* backup state of R0 before attempting downdate */
