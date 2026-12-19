@@ -1,4 +1,4 @@
-/* Copyright (C) 1991-2005 Simon N. Wood  simon.wood@r-project.org
+/* Copyright (C) 1991-2026 Simon N. Wood  simon.wood@r-project.org
 
 This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License   
