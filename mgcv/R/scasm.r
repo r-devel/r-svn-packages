@@ -551,18 +551,19 @@ scasm.pirls <- function(G,lsp,control,start=NULL,etastart=NULL,mustart=NULL,
        fitted.values=mu,linear.predictors=eta,residuals=z-eta,pdev=pdev,warn=warn,n=n,y=y,w=weights,bs=bsr) 
 } ## scasm.pirls
 
-gH2ls <- function(b,g,R,eta=NULL,WX=NULL) {
-## Produces a least squares problem ||z-Rb||^2 with gradient g and Hessian H at b.
-## H = 2 P'R'RP, where P is a pivot matrix and R a pivoted Colesky factor. If H is
-## not full rank then the least squares problem includes an extra ridge penalty on the
-## unidentifiable coefficient subspace. 
-  p <- ncol(R); r <- attr(R,"rank")
-  if (r<p ) { ii <- (r+1):p; R[ii,ii] <- diag(1,nrow=p-r) } ## deal with rank deficiency
+gH2ls <- function(b,g,R,eta=NULL,WX=NULL,St) {
+## Produces a least squares problem ||z-Rb||^2 with gradient g and Hessian H at b, if
+## b is NULL. Otherwise with gradiant g + 2Stb and Hessian H + 2St. 
+## H/2 (+ St) = P'R'RP, where P is a pivot matrix and R a pivoted Colesky factor. If
+## H (+ 2St) is not full rank then the least squares problem includes an extra ridge penalty on the
+## unidentifiable coefficient subspace.
+  p <- ncol(R); r <- attr(R,"rank"); 
+  if (r<p ) { ii <- (r+1):p; R[ii,ii] <- diag(mean(diag(R)[1:r]),nrow=p-r) } ## deal with rank deficiency
   pi <- attr(R,"pivot"); ip <- order(pi) ## pivot and inverse pivot sequences
   if (is.null(b)) {
     z <- forwardsolve(R,(drop(eta %*% WX)-g)[pi]/2,upper.tri=TRUE,transpose=TRUE) ## R^{-T}P(Hb-g)/2
   } else {
-    z <- R %*% b[pi]-forwardsolve(R,g[pi]/2,upper.tri=TRUE,transpose=TRUE)
+    z <- R %*% b[pi]-forwardsolve(R,g[pi]/2+(St%*%b)[pi],upper.tri=TRUE,transpose=TRUE)
   }
   list(z=z,R=R[,ip]) ## R = RP here
 } ## gH2ls
@@ -617,11 +618,28 @@ scasm.newton <- function(G,lsp,control,start=NULL,scale.known=TRUE,bs=0) {
   dth0 <- theta0 <- NULL; thmult <- 1
   tol <- .Machine$double.eps^.75
 
+  p <- length(G$beta0); St <- matrix(0,p,p)
+  for (i in seq_along(lsp)) { ## construct total penalty matrix
+    ii <- G$off[i] + 1:ncol(G$S[[i]]) - 1
+    St[ii,ii] <- St[ii,ii] + exp(lsp[i])*G$S[[i]]
+  }
+  indef <- FALSE ## can't do indef step control at first step
   for (iter in 1L:control$maxit) { ## Main loop
   
     if (iter>1) { ## convert to equivalent least squares problem and solve...
-      suppressWarnings(R <- chol(H/2,pivot=TRUE)) ## PHP'/2 = R'R
-      ls <- gH2ls(coef,g,R,eta=eta,WX=WX)
+      if (is.null(coef)) {
+        suppressWarnings(R <- chol(H/2,pivot=TRUE)) ## PHP'/2 = R'R
+        ls <- gH2ls(coef,g,R,eta=eta,WX=WX,St=St)
+	GS <- G$S; Goff <- G$off - 1L; Gsp <- exp(lsp)
+	indef <- TRUE
+      }	else { ## alternative quadratic approximation - no explicit penalties
+        HSt <- H/2+St
+        suppressWarnings(R <- chol(HSt,pivot=TRUE)) ## PHP'/2 + PStP = R'R
+	suppressWarnings(R1 <- chol(HSt+diag(x=norm(HSt)*1e-9,nrow=nrow(HSt)),pivot=TRUE))
+	indef <- attr(R1,"rank") < ncol(R1) ## is it indefinite, rather than just semi-def?
+	ls <- gH2ls(coef,g,R,eta=eta,WX=WX,St=St)
+        GS <- list(); Gsp <- Goff <- rep(0,0);
+      }
       if (iter<=ucstart) { ## run without inequality constraints to initialize
         Ain <- matrix(0,0,0);bin <- rep(0,0);feasible <- TRUE
       } else { ## inequality constraints imposed
@@ -632,7 +650,7 @@ scasm.newton <- function(G,lsp,control,start=NULL,scale.known=TRUE,bs=0) {
 	}  
         Ain <- G$Ain;bin <- G$bin
       }
-      start <- pcls(list(y=ls$z,w=w,X=ls$R,C=G$C,S=G$S,off=G$off-1L,sp=exp(lsp),
+      start <- pcls(list(y=ls$z,w=w,X=ls$R,C=G$C,S=GS,off=Goff,sp=Gsp,
                     p=G$beta0,Ain=Ain,bin=bin))
       if (efam) mu <- G$family$linkinv(as.numeric(G$X %*% start + G$offset))		    
     } ## if (iter>1)
@@ -661,6 +679,27 @@ scasm.newton <- function(G,lsp,control,start=NULL,scale.known=TRUE,bs=0) {
         } else not.ok <- FALSE
       }  
     } ## not.ok step control loop
+    if (indef) { ## try step reduction to see if it improves
+      not.ok <- TRUE;alpha <- 1-sqrt(.5)
+      while (not.ok) {
+        start1 <- start*(1-alpha) + coef*alpha
+	bSb1 <- bSbfun(start1,G$S,G$off); penalty1 <- sum(exp(lsp)*bSb1)
+	if (efam) {
+	  mu1 <- G$family$linkinv(as.numeric(G$X %*% start1 + G$offset))
+          dev1 <- sum(dev.resids(y, mu1, G$w,theta))
+        } else { ## general family
+          ll <- llf(y,G$X,start1,G$w,G$family,offset=G$offset,deriv=1)
+	  dev1 <- -2*ll$l
+        }
+	pdev1 <- dev1 + penalty1
+      
+        if (pdev1 < pdev) { ## step improved - accept it
+          start <- start1;dev <- dev1;pdev <- pdev1; penalty <- penalty1
+	  if (efam) mu <- mu1
+        } else not.ok <- FALSE ## no improvement - keep previous one
+      }	
+    } ## indefinite case extra step control
+    
     if (iter > ucstart+1 && feasible && abs(pdev-pdev0)<control$epsilon*abs(pdev)) { conv <- TRUE;break}
     pdev0 <- pdev
     if (!is.null(start) && efam && (G$family$n.theta>0||scale1<0)) {
@@ -750,26 +789,11 @@ scasm.newton <- function(G,lsp,control,start=NULL,scale.known=TRUE,bs=0) {
       }
     } else g <- -2*llf(y,G$X,start,G$w,G$family,offset=G$offset,deriv=-bs)$lb
     if (ncol(g)) for (k in 1:bs) { ## non-parametric bootstrap for coefs
-      ls <- gH2ls(coef,g[,k],R,eta=eta) ## convert to LS using original Hessian
-      bsr[,k] <- pcls(list(y=ls$z,w=w,X=ls$R,C=G$C,S=G$S,off=G$off-1L,sp=exp(lsp),##p=G$beta0,Ain=Ain,bin=bin)) 
+      ls <- gH2ls(coef,g[,k],R,eta=eta,St=St) ## convert to LS using original Hessian
+      bsr[,k] <- pcls(list(y=ls$z,w=w,X=ls$R,C=G$C,S=GS,off=Goff,sp=Gsp,##p=G$beta0,Ain=Ain,bin=bin)) 
                       p=coef,Ain=G$Ain,bin=G$bin,active=attr(coef,"active"))) ## seems to work just as well as above
      	    
     } else bsr <- matrix(0,length(start),0) ## for ll that can't yet do this		    
-  }
-  if (FALSE&&bs>0) {
-    for (k in 1:bs) {
-      if (efam) {
-        wb <- tabulate(sample(nobs,replace=TRUE),nobs)
-        g <- drop((dd$Deta*wb) %*% G$X) ## bootstrap gradient
-	## NOTE: probably need to add Hessian BS
-      } else {
-        lf <- llf(y,G$X,start,G$w,G$family,offset=G$offset,deriv=-1)
-	g <- -2*lf$lb; suppressWarnings(R <- chol(-lf$lbb,pivot=TRUE)) ## PHP'/2 = R'R
-      }
-      ls <- gH2ls(coef,g,R,eta=eta) ## convert to LS using original Hessian
-      bsr[,k] <- pcls(list(y=ls$z,w=w,X=ls$R,C=G$C,S=G$S,off=G$off-1L,sp=exp(lsp),
-                      p=coef,Ain=G$Ain,bin=G$bin,active=attr(coef,"active")))
-    }		      
   }
 
   list(coef=coef,bSb=bSb,niter=iter,pearson = NA ,weights=G$w, H = H/2,scale=scale,pdev=pdev,aic=aic.model,
@@ -1238,6 +1262,7 @@ scasm.fit <- function(G,control=gam.control(),gamma=1,bs=0,...) {
     start <- fit$coef
     pSpold <- v$pSp
   } ## main loop
+  
   if (length(fit$warn)) for (i in 1:length(fit$warn)) warning(fit$warn[i])
   ii <- diag(v$Vb) < 0; diag(v$Vb)[ii] <- 0 ## avoid triggering plot problem
   F = v$Vb %*% v$H;

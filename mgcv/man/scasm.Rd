@@ -4,7 +4,7 @@
 %- Also NEED an `\alias' for EACH other topic documented here.
 \title{Shape constrained additive smooth models}
 
-\description{ Fits a generalized additive model (GAM, GAMM, GAMLSS) subject to shape constraints on the components, using quadratic and linear programming and the extended Fellner-Schall method for smoothness estimation. Usable with all the families listed in \code{\link{family.mgcv}}.
+\description{ Fits a generalized additive model (GAM, GAMM, GAMLSS) subject to shape constraints on the components, using quadratic and linear programming and the extended Fellner-Schall method for smoothness estimation as describedd in detail in Wood (2026). Usable with all the families listed in \code{\link{family.mgcv}}.
 }
 \usage{
 
@@ -108,7 +108,7 @@ An object of class \code{"gam"} as described in \code{\link{gamObject}}.
 }
 
 
-\details{Operates much as \code{\link{gam}}, but allows linear constraints on smooths to facilitate shape constraints. Smoothness selection uses the extended Fellner-Schall method of Wood and Fasiolo (2017). Model coefficient estimation uses linear programming to find initial feasible coefficients, and then sequential quadratic programming to maximize the penalized likelihood given smoothing parameters.
+\details{Operates much as \code{\link{gam}}, but allows linear constraints on smooths to facilitate shape constraints. Smoothness selection uses the extended Fellner-Schall method of Wood and Fasiolo (2017). Model coefficient estimation uses linear programming to find initial feasible coefficients, and then sequential quadratic programming to maximize the penalized likelihood given smoothing parameters. The method is detailed in Wood (2026), although in the general and extended family cases the quadratic approximate model at each step now approximates the full penalized log likelihood problem, and is hence solved without further penalization, rather than a quadratic approximation to the log likelihood then having quadratic penalties applied. The change better handles early steps where the lilkelihood is indefinite.    
 
 For simple shape constraints on univariate smooths (and hence tensor product smooths) see \code{\link{smooth.construct.sc.smooth.spec}}. General linear constraints can be imposed on any smooth term via the \code{pc} argument to \code{\link{s}} etc. To do this \code{pc} is provided as a list of two lists. The first list component specifies the linear equality constraints, and the second, if present specifies linear inequality constraints.
 
@@ -125,7 +125,7 @@ Note that \code{pc} constraints replace the usual sum to zero identifiability co
 
 \references{
 Wood, S.N. (2026) Shape constrained additive smooth models (with discussion). Statistical Modelling. 26(4):382-409
-\doi{10.1177/1471082X261436505}
+\doi{10.1177/1471082X261436505} (note one or two errors introduced between proofs and production)
 
 Wood, S.N. and M. Fasiolo (2017) A generalized Fellner-Schall method for smoothing
 parameter optimization with application to Tweedie location, scale and shape models.

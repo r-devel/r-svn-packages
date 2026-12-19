@@ -26,7 +26,6 @@ USA. */
 
 #include "general.h"
 #include "mgcv.h"
-#include "matrix.h"
 
 
 double ***array3d(int ni,int nj,int nk)

@@ -5,14 +5,20 @@ Rrank <- function(R,tol=.Machine$double.eps^.9) {
 ## Finds rank of upper triangular matrix R, by estimating condition
 ## number of upper rank by rank block, and reducing rank until this is 
 ## acceptably low... assumes R pivoted 
- m <- nrow(R)
- rank <- min(m,ncol(R))
- ok <- TRUE
-  while (ok) {
-    Rcond <- .C(C_R_cond,R=as.double(R),r=as.integer(m),c=as.integer(rank),
-             work=as.double(rep(0,4*m)),Rcond=as.double(1))$Rcond
-    if (Rcond*tol<1) ok <- FALSE else rank <- rank - 1  
-  }
+  m <- nrow(R)
+  rank <- min(m,ncol(R))
+  if (rank>0) { 
+    if (rank==1) { ## basically a scalar
+      rank <- if (abs(R[1,1])>tol) 1 else 0 
+    } else { ## something to actually do
+      ok <- TRUE
+      while (ok) {
+        Rcond <- .C(C_R_cond,R=as.double(R),r=as.integer(m),c=as.integer(rank),
+                    work=as.double(rep(0,4*m)),Rcond=as.double(1))$Rcond
+        if (Rcond*tol<1) ok <- FALSE else rank <- rank - 1  
+      }
+    }
+  } 
   rank
 }
  
@@ -189,9 +195,11 @@ pcls <- function(M)
 # M$S  - List of (minimal) penalty matrices
 # M$off - used for unpacking M$S
 # M$sp - array of theta_i's
-# M$active - currently active constraints - i.e. those for
-#            which Ain p = bin. Must not be >= length(p)
-#            - typically used when calling sequentially
+# M$active - optional one-based inequality row indices for which Ain p = bin.
+#            At most length(p)-nrow(C) independent rows can be active.
+#            An empty or all-zero vector requests a fresh working set;
+#            otherwise indices must be unique, in range and tight at p.
+#            Used when solving a sequence of related problems.
 # Ain, bin and p are not in the object needed to call mgcv....
 #
 { nar<-c(length(M$y),length(M$p),dim(M$Ain)[1],dim(M$C)[1])
@@ -200,12 +208,32 @@ pcls <- function(M)
   if (ncol(M$X)!=nar[2]) stop("ncol(M$X) != length(M$p)")
   if (length(M$w)!=nar[1]) stop("length(M$w) != length(M$y)")
   if (nar[3]!=length(M$bin)) stop("nrow(M$Ain) != length(M$bin)")
+  ## R exposes one-based inequality rows; the native solver uses zero-based
+  ## rows after a count. Keep the index list separate until all preprocessing
+  ## is complete. scasm also passes all-zero vectors to disable warm starts.
+  active.rows <- M$active
+  if (is.null(active.rows)||!length(active.rows)||
+      (is.numeric(active.rows)&&!anyNA(active.rows)&&all(active.rows==0))) {
+    active.rows <- integer(0)
+  } else {
+    if (!is.numeric(active.rows)||anyNA(active.rows)||any(!is.finite(active.rows))||
+        any(active.rows!=floor(active.rows))||any(active.rows<1)||any(active.rows>nar[3]))
+      stop("invalid active constraint index")
+    if (anyDuplicated(active.rows)) stop("duplicate active constraint index")
+    if (length(active.rows)>nar[2]-nar[4]) stop("too many active constraints!")
+    active.rows <- as.integer(active.rows)
+  }
   if (nrow(M$Ain)>0) {
     if (ncol(M$Ain)!=nar[2]) stop("nrow(M$Ain) != length(M$p)") 
     res <- as.numeric(M$Ain%*%M$p) - as.numeric(M$bin)
     if (min(res)< -max(c(abs(M$bin),norm(M$Ain,"M")))*.Machine$double.eps^.8) stop("initial parameters not feasible")
 
-    if (is.null(M$active)||length(M$active)==0||M$active[1]==0) {
+    if (length(active.rows)) {
+      seed.scale <- 1+abs(M$bin[active.rows])+
+        rowSums(sweep(abs(M$Ain[active.rows,,drop=FALSE]),2,abs(M$p),"*"))
+      if (any(abs(res[active.rows])>.Machine$double.eps^.75*seed.scale))
+        stop("supplied active constraints are not tight at the initial coefficients")
+    } else {
       res <- abs(res)
       if (sum(res<.Machine$double.eps^.5)>0) 
         warning("initial point very close to some inequality constraints")
@@ -214,7 +242,7 @@ pcls <- function(M)
         warning("initial parameters very close to inequality constraints")
     }	
   } else { ## dummy constraint
-    M$Ain <- numeric(nar[2])
+    M$Ain <- matrix(0,1,nar[2])
     M$bin <- -1; nar[3] <- 1
   }
   
@@ -229,35 +257,48 @@ pcls <- function(M)
   if (m>0) for (i in 1:m)
   { Sa<-c(Sa,M$S[[i]])
     df[i]<-nrow(M$S[[i]])
-    if (M$off[i]+df[i]-1>nar[2]) stop(gettextf("M$S[%d] is too large given M$off[%d]", i, i))
+    if (ncol(M$S[[i]])!=df[i]) stop("penalty matrices must be square")
+    if (M$off[i]<0||M$off[i]+df[i]>nar[2]) stop(gettextf("M$S[%d] is too large given M$off[%d]", i, i))
   }
   qra.exist <- FALSE
   if (ncol(M$X)>nrow(M$X)) { ## p>n branch
-    if (m>0) stop("Penalized model matrix must have no more columns than rows") 
-    else { ## absorb M$C constraints
-      qra <- qr(t(M$C)) ## note only absorbed in p>n case
+    if (m>0) stop("Penalized model matrix must have no more columns than rows")
+    else { ## use the equality null space to obtain a tall design
+      if (!nrow(M$C)) stop("Model matrix not full column rank")
+      qra <- qr(t(M$C))
       j <- nrow(M$C);k <- ncol(M$X)
-      M$X <- t(qr.qty(qra,t(M$X))[(j+1):k,])
-      M$Ain <- t(qr.qty(qra,t(M$Ain))[(j+1):k,])
+      if (qra$rank!=j) stop("fixed constraints are linearly dependent")
+      ## p=p0+Z*u preserves C*p=C*p0, including nonzero equality targets.
+      ## Shift the response and inequality bounds by the same affine part.
+      p0 <- as.numeric(M$p)
+      if (j==k) { ## all coefficients are fixed by independent equalities
+        attr(p0,"active") <- integer(0)
+        return(p0)
+      }
+      M$y <- M$y-drop(M$X%*%p0)
+      M$bin <- M$bin-drop(M$Ain%*%p0)
+      keep <- (j+1L):k
+      M$X <- t(qr.qty(qra,t(M$X))[keep,,drop=FALSE])
+      M$Ain <- t(qr.qty(qra,t(M$Ain))[keep,,drop=FALSE])
       M$C <- matrix(0,0,0)
-      M$p <- rep(0,ncol(M$X)) 
-      nar[2] <- length(M$p)
+      M$p <- numeric(ncol(M$X))
+      nar[2] <- length(M$p);nar[4] <- 0L
       qra.exist <- TRUE
-      if  (ncol(M$X)>nrow(M$X)) stop("Model matrix not full column rank")
+      if (ncol(M$X)>nrow(M$X)) stop("Model matrix not full column rank")
     }
   }
-  active <- integer(length(M$p)+1)
-  if (!is.null(M$active)&&length(M$active>0)&&M$active[1]>1) {
-    active[1] <- length(M$active);active[1:length(M$active)+1] <- M$active
-    if (active[1]>=length(M$p)) stop("too many active constraints!")
-  }  
+  active <- integer(length(M$p)+1L)
+  if (length(active.rows)) {
+    active[1] <- length(active.rows)
+    active[seq_along(active.rows)+1L] <- active.rows-1L
+  }
   o<-.C(C_RPCLS,X=as.double(M$X),p=as.double(M$p),as.double(M$y),as.double(M$w),as.double(M$Ain),as.double(M$bin)
         ,as.double(M$C),as.double(Sa),as.integer(M$off),as.integer(df),as.double(M$sp),
         as.integer(length(M$off)),as.integer(nar),active=active)
-  #p <- array(o[[2]],length(M$p))
   p <- o$p
-  if (qra.exist) p <- qr.qy(qra,c(rep(0,j),p))
-  attr(p,"active") <- if (o$active[1]>0) o$active[1:o$active[1]+1]+1 else integer(0) ## the active set
+  if (qra.exist) p <- p0+qr.qy(qra,c(numeric(j),p))
+  ## Return the independent working inequalities as one-based R row indices.
+  attr(p,"active") <- if (o$active[1]>0) o$active[seq_len(o$active[1])+1L]+1L else integer(0)
   p
 } ## pcls
 

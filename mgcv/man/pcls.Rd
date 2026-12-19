@@ -39,9 +39,12 @@ constraints as equality constraints (unless these are constraints in \code{activ
 \item{Ain}{Matrix for the inequality constraints \eqn{ {\bf A}_{in}
     {\bf p} > {\bf b}_{in}}{A_in p > b}. }
 \item{bin}{vector in the inequality constraints. }
-\item{active}{if present this indexes any inequality constraints currently active. Typically only
-used in applications calling \code{pcls} sequentially. Must never exceed dimension of \code{p} minus
-the number of fixed constraints.}
+\item{active}{Optional one-based row indices of currently active inequalities
+in \code{Ain}. The rows must be distinct, in range, and satisfy equality at
+the initial \code{p}. Their number must not exceed the number of coefficients
+minus the number of fixed equalities. An empty or all-zero vector requests
+a fresh working set. This is useful for a sequence of related fits.}
+
 } % end describe
 } % end M
 }
@@ -71,7 +74,9 @@ i.e. \eqn{ {\bf X}^\prime {\bf X}}{X'X} is not formed explicitly. See
 Gill et al. 1981.
 
 }
-\value{ The function returns a vector of the estimated parameter values. This has an attribute \code{active} giving the indices of the active constraints. If none are active this attribute will be of length 0. 
+\value{ The function returns a vector of the estimated parameter values. This has an attribute \code{active} giving the indices of the active constraints. The indices are one-based and describe an independent working subset;
+additional inequalities may also be tight when constraints are redundant.
+If none are active this attribute will be of length 0. 
    
 }
 \references{

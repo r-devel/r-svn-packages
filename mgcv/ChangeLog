@@ -23,6 +23,14 @@ present, and reparameterization needs checking (also for bam).
 
 1.9-6
 
+* qp.c, tprs.c and mgcv.c re-written to avoid use of ancient matrix library
+  that was in matrix.c.
+
+* scasm approximating quadratic model changed in general and extended family 
+  cases to include quadratic penalty (rather than later adding quadratic 
+  penalty to quadratic model): better handles indefiniteness. Also better 
+  scaled indefinitenesss handling and extra step control under indefiniteness.
+
 * fix of an incorrect type (int in place of ptrdiff_t) C error that could 
   cause a crash on very large bam models - thanks to Dave Miller 
 

@@ -26,131 +26,150 @@ USA. */
 #include <string.h>
 #include "tprs.h"
 #include "mgcv.h"
-#include "matrix.h"
-#include "qp.h"
 #include "general.h"
 
-#define round(a) ((a)-floor(a) <0.5 ? (int)floor(a):(int) floor(a)+1)
+static int getD(double *D,const double *h,int n,int nak)
 
+/* Form the n by n matrix D mapping cubic spline values at the knots to
+   first derivatives at the knots: if y contains the knot values, D*y gives
+   their gradients. h contains the n-1 positive knot spacings. Both D and
+   the underlying linear system use column-major storage with leading
+   dimension n; the caller supplies D, which is overwritten in full.
 
-//void RPackSarray(int m,matrix *S,double *RS)
-/* Packs an array of matrices S[] into an R array RS in the manner described in RUnpackSarray
+   Continuity of the second derivative at each interior knot implies
+
+      h[i] d[i-1] + 2(h[i-1]+h[i]) d[i] + h[i-1] d[i+1]
+        = 3(h[i] (y[i]-y[i-1])/h[i-1]
+            + h[i-1] (y[i+1]-y[i])/h[i]),
+
+   where d[i] is the first derivative at knot i. Divide each interior
+   equation by h[i-1]+h[i] to obtain a tridiagonal system T*d=B*y, with
+   diagonal entries 2. Then D is the solution of T*D=B, with n right hand
+   sides. Solving this system directly avoids forming an inverse of T.
+
+   If nak==0, use natural boundary conditions (zero second derivative) at
+   both ends. Otherwise impose a not-a-knot condition at the first interior
+   knot and a natural condition at the final knot. For two knots use a
+   straight line; for a single knot use a constant.
+
+   Only D is modified. LAPACK dgtsv overwrites the three diagonals and the
+   right hand sides, returning D in place of B. Its info code is returned
+   to the caller, with zero indicating success. All working arrays are
+   allocated with CALLOC and freed before returning, including on failure.
 */
-//{ int start,i,j,k;
-//  start=0;
-//  for (k=0;k<m;k++)
-//  { for (i=0;i<S[k].r;i++) for (j=0;j<S[k].c;j++) RS[start+i+S[k].r*j]=S[k].M[i][j];
-//    start += S[k].r*S[k].c;
-//  }
-//}
-
-
-matrix getD(matrix h,int nak)
-
-/* the matrix mapping the value of the spline to the gradients at the knots.
-   nak is true for 'not-a-knot' end conditions at the early end, otherwise
-   'natural' end conditions are used. If there are only 2 knots then the spline
-   is taken as a straight line if only 1 a constant. */
-
-{ long i,j,n;
-  matrix T,D,Res;
-  n=h.r+1;
-  T=initmat(n,n);D=initmat(n,n);Res=initmat(n,n);
-  for (i=0;i<n;i++) for (j=0;j<n;j++)
-  { T.M[i][j]=0.0;D.M[i][j]=0.0;}
-  if (n==1L)
-  { Res.M[0][0]=0.0;
-  } else
-  if (n==2L)
-  { Res.M[0][0]=Res.M[1][0]=-1.0/h.V[0];
-    Res.M[0][1]=Res.M[1][1]=1.0/h.V[0];
-  } else
-  { for (i=0;i<n;i++) T.M[i][i]=2.0;
-    for (i=1;i<n-1;i++)
-    { T.M[i][i-1]=h.V[i]/(h.V[i]+h.V[i-1]);
-      T.M[i][i+1]=1.0-T.M[i][i-1];
-      D.M[i][i-1]= -3.0*T.M[i][i-1]/h.V[i-1];
-      D.M[i][i+1]=3.0*T.M[i][i+1]/h.V[i];
-      D.M[i][i]= -(D.M[i][i+1]+D.M[i][i-1]);
-    }
-    if (!nak)
-    { T.M[0][1]=1.0;D.M[0][0]= -3.0/h.V[0];D.M[0][1]= -D.M[0][0];}
-    else
-    { T.M[0][1]=2.0*(h.V[0]+h.V[1])/h.V[1];
-      D.M[0][0]= -2.0*(3.0*h.V[0]+2.0*h.V[1])/
-		(h.V[0]*(h.V[0]+h.V[1]));
-      D.M[0][2]=2.0*h.V[0]*h.V[0]/
-      (h.V[1]*h.V[1]*(h.V[0]+h.V[1]));
-      D.M[0][1]= -D.M[0][0]-D.M[0][2];
-    }
-    T.M[n-1][n-2]=1.0;D.M[n-1][n-2]= -3.0/h.V[n-2];
-    D.M[n-1][n-1]= -D.M[n-1][n-2];
-    invert(&T);
-    matmult(Res,T,D,0,0);
+{ int i,info;
+  double *dl,*diag,*du;
+  memset(D,0,(size_t)n*n*sizeof(double));
+  if (n==1) return 0;
+  if (n==2) {
+    D[0]=D[1]=-1.0/h[0];D[2]=D[3]=1.0/h[0];
+    return 0;
   }
-  freemat(T);freemat(D);
-  return(Res);
+
+  /* Store just the three non-zero diagonals of the continuity system T. */
+  dl=(double *)CALLOC((size_t)(n-1),sizeof(double));
+  diag=(double *)CALLOC((size_t)n,sizeof(double));
+  du=(double *)CALLOC((size_t)(n-1),sizeof(double));
+  for (i=0;i<n;i++) diag[i]=2.0;
+  for (i=1;i<n-1;i++) {
+    dl[i-1]=h[i]/(h[i-1]+h[i]);
+    du[i]=1.0-dl[i-1];
+    D[i + (ptrdiff_t)n*(i-1)]=-3.0*dl[i-1]/h[i-1];
+    D[i + (ptrdiff_t)n*(i+1)]=3.0*du[i]/h[i];
+    D[i + (ptrdiff_t)n*i]=-(D[i + (ptrdiff_t)n*(i+1)]+D[i + (ptrdiff_t)n*(i-1)]);
+  }
+
+  /* Complete the two endpoint equations. Natural conditions give
+     2*d[0]+d[1]=3*(y[1]-y[0])/h[0], and its right-end counterpart. */
+  if (!nak) {
+    du[0]=1.0;D[0]=-3.0/h[0];D[n]=-D[0];
+  } else {
+    du[0]=2.0*(h[0]+h[1])/h[1];
+    D[0]=-2.0*(3.0*h[0]+2.0*h[1])/(h[0]*(h[0]+h[1]));
+    D[(ptrdiff_t)n*2]=2.0*h[0]*h[0]/(h[1]*h[1]*(h[0]+h[1]));
+    D[n]=-D[0]-D[(ptrdiff_t)n*2];
+  }
+  dl[n-2]=1.0;
+  D[n-1 + (ptrdiff_t)n*(n-2)]=-3.0/h[n-2];
+  D[n-1 + (ptrdiff_t)n*(n-1)]=-D[n-1 + (ptrdiff_t)n*(n-2)];
+
+  /* Solve T*D=B for all n columns together; D holds B on entry. */
+  F77_CALL(dgtsv)(&n,&n,dl,diag,du,D,&n,&info);
+  FREE(dl);FREE(diag);FREE(du);
+  return info;
 }
 
-void MonoCon(matrix *A,matrix *b,matrix *x,int control,double lower,double upper ) 
+static int MonoCon(double *A,double *b,const double *x,int n,int control,
+                   double lower,double upper)
 
-/* gets matrices A and b for constraints of the form Ay>=b ensuring monotonic
-   change  of the cubic spline interpolating (x_i,y_i) where h_i=x_{i+1}-x_i 
-   
-   control indicates type of constraints:
-   up=control/4 - 0 for decrease, 1 for increase
-   lo=(control-up*4)/2 - 1 for lower bound, 0 no lower bound
-   hi=(control-up*4-lo*2) - 1 for upper bound, 0 no upper bound
-   control = 4*up+2*lo+hi
+/* Construct sufficient linear constraints A*y >= b for monotonicity of the
+   natural cubic spline interpolating the n points (x[i],y[i]). x contains
+   the strictly increasing knot locations; y will be the vector of spline
+   coefficients when the constraints are used in a fit. n must be at least
+   two. The optional lower and upper bounds apply to the whole spline on
+   the knot interval, since a monotone spline attains its extrema at the
+   endpoints.
+
+   control = 4*up + 2*lo + hi, where each flag is zero or one:
+   up  - one for an increasing spline, zero for a decreasing spline;
+   lo  - one to impose the lower bound, zero to omit it;
+   hi  - one to impose the upper bound, zero to omit it.
+   lower and upper are referenced only when their corresponding flags are set.
+
+   With ni=n-1 intervals, A has nr=4*ni+lo+hi rows and n columns, stored
+   with leading dimension nr. b has length nr. Both output arrays belong
+   to the caller and need not be initialized. x is unchanged.
+
+   For an increasing spline, let g[i]=(y[i+1]-y[i])/h[i] be the interval
+   secant slope and d=D*y the knot gradients. Four blocks of ni constraints
+   enforce d[i]<=3*g[i], d[i+1]<=3*g[i], y[i+1]>=y[i] and d[i]>=0. The last
+   knot gradient is non-negative as a consequence of the natural endpoint
+   equation and the preceding inequalities. These are sufficient conditions
+   for a non-negative derivative throughout each cubic segment. Reversing
+   all four inequalities gives decreasing splines. Bounds add rows selecting
+   the appropriate endpoint values after these four monotonicity blocks.
+
+   The local knot spacings and gradient map use CALLOC/FREE. Return the
+   LAPACK info code from getD, freeing local storage before any error can
+   be reported by the calling interface routine.
 */
+{ int i,j,ni=n-1,nr,up,lo,hi,info;
+  double sign,c,*h,*D;
+  up=control/4;lo=(control%4)/2;hi=control%2;
+  sign=up ? -1.0:1.0;
+  nr=4*ni+lo+hi;
 
-{ long i,j,n;
-  int up,lo,hi;
-  double m;
-  matrix h,D;
-  h=initmat(x->r-1,1L);
-  n=h.r;
-  for (i=0;i<n;i++) h.V[i]=x->V[i+1]-x->V[i];
-  D=getD(h,0);
-  up=control/4;control=control%4;
-  lo=control/2;control=control%2;
-  hi=control;
-  if (up) m= -1.0; else m=1.0; 
-  (*A)=initmat(4*n+hi+lo,n+1);
-  for (i=0;i<n;i++)
-  { for (j=0;j<n+1;j++)
-    { if (j==i)
-      { A->M[i][j]=(D.M[i][j]+3.0/h.V[i])*m;   /**not certain of d.M update**/
-	    A->M[i+n][j]=(D.M[i+1][j]+3.0/h.V[i])*m;
-	    A->M[i+2*n][j]=m;
-	    A->M[i+3*n][j]= -D.M[i][j]*m;
-      } else
-      if (j==(i+1))
-      { A->M[i][j]=(D.M[i][j]-3.0/h.V[i])*m;
-	    A->M[i+n][j]=(D.M[i+1][j]-3.0/h.V[i])*m;
-	    A->M[i+2*n][j]= -m;
-	    A->M[i+3*n][j]= -D.M[i][j]*m;
-      } else
-      { A->M[i][j]=D.M[i][j]*m;
-	    A->M[i+n][j]=D.M[i+1][j]*m;
-	    A->M[i+2*n][j]=0.0;
-	    A->M[i+3*n][j]= -D.M[i][j]*m;
-      }
-    }
+  /* Map values at the knots to gradients under natural end conditions. */
+  h=(double *)CALLOC((size_t)ni,sizeof(double));
+  D=(double *)CALLOC((size_t)n*n,sizeof(double));
+  for (i=0;i<ni;i++) h[i]=x[i+1]-x[i];
+  info=getD(D,h,n,0);
+  if (info) { FREE(D);FREE(h);return info; }
+
+  /* Fill the four interval constraint blocks, converting each derivative
+     or secant-slope condition to a row acting directly on the knot values. */
+  memset(A,0,(size_t)nr*n*sizeof(double));
+  memset(b,0,(size_t)nr*sizeof(double));
+  for (j=0;j<n;j++) for (i=0;i<ni;i++) {
+    c=(j==i) ? 3.0/h[i] : ((j==i+1) ? -3.0/h[i]:0.0);
+    A[i + (ptrdiff_t)nr*j]=(D[i + (ptrdiff_t)n*j]+c)*sign;
+    A[i+ni + (ptrdiff_t)nr*j]=(D[i+1 + (ptrdiff_t)n*j]+c)*sign;
+    A[i+2*ni + (ptrdiff_t)nr*j]=(j==i) ? sign : ((j==i+1) ? -sign:0.0);
+    A[i+3*ni + (ptrdiff_t)nr*j]=-D[i + (ptrdiff_t)n*j]*sign;
   }
-  *b = initmat(A->r,1L);
-  if (lo)
-  { for (j=0;j<n+1;j++) A->M[4*n][j]=0.0;
-    if (up) A->M[4*n][0]=1.0; else A->M[4*n][n]=1.0;
-    b->V[4*n]=lower;
+
+  /* Monotonicity places the minimum and maximum at opposite endpoints.
+     Keep the lower and upper bounds in separate rows when both are present. */
+  if (lo) {
+    A[4*ni + (ptrdiff_t)nr*(up ? 0:ni)]=1.0;
+    b[4*ni]=lower;
   }
-  if (hi)
-  { for (j=0;j<n+1;j++) A->M[4*n][j]=0.0;
-    if (up) A->M[4*n+lo][n]=-1.0; else A->M[4*n+lo][0]=-1.0;
-    b->V[4*n+lo] = -upper;
+  if (hi) {
+    A[4*ni+lo + (ptrdiff_t)nr*(up ? ni:0)]=-1.0;
+    b[4*ni+lo]=-upper;
   }
-  freemat(D);
-  freemat(h);
+  FREE(D);FREE(h);
+  return 0;
 }
 
 
@@ -307,84 +326,47 @@ void MinimumSeparation(double *x,int *n, int *d,double *t,int *m,double *dist) {
   kd_tree(t,m,d,&kd); /* build kd tree for target points */
   ni = (int *)CALLOC((size_t)*n,sizeof(int));
   k_newn_work(x,kd,t,dist,ni,n,m,d,&one);
-  // for (i=0;i<*n;i++) {
-  //  k = closest(&kd,t,x + i * *d,*m,&j,-1); /* index of nearest neighbour of x[i,] */
-  //  dist[i] = xidist(x + i * *d,t,k,*d, *m); /* distance to this nearest neighbour */
-  //}
   FREE(ni);
   free_kdtree(kd);
 }
 
-void MinimumSeparation_old(double *gx,double *gy,int *gn,double *dx,double *dy, int *dn,double *dist)
-/* For each point gx[i],gy[i] calculates the minimum  Euclidian distance to a point in dx[], dy[].
-   These distances are stored in dist. 
-   Aweful routine:  O(gn * dn) cost!! 
-*/
-
-{ 
-  double sep,xx,yy,*dum,*xdum,*ydum;
-  int n,m;
-  n = *gn;m = *dn;
-  for (dum=dist;dum < dist + n; dum++,gx++,gy++)
-  { xx= *gx - *dx;yy = *gy - *dy;*dum = xx*xx + yy*yy; /* first separation */
-    for (xdum=dx+1,ydum=dy+1;xdum < dx + m;xdum++,ydum++)
-    { xx= *gx - *xdum;yy = *gy - *ydum;sep = xx*xx + yy*yy; /* subsequent separations */
-      if (sep < *dum) *dum = sep;
-    }
-    *dum = sqrt(*dum);
-  }
-} 
 
 
 
 void RuniqueCombs(double *X,int *ind,int *r, int *c)
 
-/* X is a matrix. This routine finds its unique rows and strips out the 
-   duplicates. This is useful for finding out the number of unique covariate
-   combinations present in a set of data. */
+/* Find the distinct rows of the r by c column-major matrix X, for example
+   to count distinct covariate locations before constructing a spline basis.
+   On return *r is the number of distinct rows, packed in increasing
+   lexicographic order in the first *r*c entries of X with leading dimension
+   *r. The caller supplies ind of length equal to the original row count:
+   ind[i] is the zero-based output row corresponding to original row i.
+   The column count *c is unchanged; trailing entries of X are unspecified. */
 
-{ matrix B,Xd;
-  int i,*ind1;
-  B=Rmatrix(X,(long)(*r),(long)(*c));
-  Xd=initmat(B.r,B.c+1);
-  Xd.c--;mcopy(&B,&Xd);freemat(B);Xd.c++;
-  for (i=0;i<Xd.r;i++) Xd.M[i][Xd.c-1]=(double)i;
-  ind1=Xd_strip(&Xd);
-  for (i=0;i<*r;i++) ind[i] = ind1[i]; /* copy index for return */
-  Xd.c--; /* hide index array  */
-  RArrayFromMatrix(X,Xd.r,&Xd);  /* NOTE: not sure about rows here!!!! */
-  *r = (int)Xd.r; 
-  freemat(Xd);FREE(ind1);
-
+{ *r=Xd_strip(X,ind,*r,*c);
 }
+
 
 void RMonoCon(double *Ad,double *bd,double *xd,int *control,double *lower,double *upper,int *n)
-/* obtains coefficient matrices for imposing monotonicity (and optionally bounds) on a 
-   cubic regression spline with n knots located as specified in xd. 
-   
-   control indicates type of constraints:
-   up=control/4 - 0 for decrease, 1 for increase
-   lo=(control-up*4)/2 - 1 for lower bound, 0 no lower bound
-   hi=(control-up*4-lo*2) - 1 for upper bound, 0 no upper bound
-   control = 4*up+2*lo+hi
-   
-   lower and upper are the bounds to impose (ignored if control doesn't
-   indicate that they should be used).
+/* R interface for natural cubic spline monotonicity and bound constraints.
+   xd contains n strictly increasing knot locations; the spline coefficients
+   are its function values at those locations. Return Ad and bd such that
+   Ad*y >= bd is sufficient for the requested monotonicity and bounds.
 
-   Ad will have 4(n-1)+lo+hi rows and n columns
-   bd will have 4(n-1)+lo+hi rows
+   control = 4*up+2*lo+hi, where up selects increase (one) or decrease (zero),
+   and lo and hi select the optional lower and upper bounds. Only bounds
+   selected by their flags are used. With nr=4*(n-1)+lo+hi, the caller must
+   supply nr*n doubles for Ad and nr doubles for bd. Ad is column-major with
+   leading dimension nr; the first four blocks of n-1 rows constrain cubic
+   segments and any bound rows follow them. Outputs are overwritten in full.
 
-*/ 
-
-{ int i;
-  matrix x,A,b;
-  x=initmat((long)*n,1L);
-  for (i=0;i<x.r;i++) x.V[i]=xd[i];
-  MonoCon(&A,&b,&x,*control,*lower,*upper); 
-  RArrayFromMatrix(Ad,A.r,&A);
-  RArrayFromMatrix(bd,b.r,&b);
- 
-  freemat(x);freemat(A);freemat(b);  
-
+   Input arrays and scalar arguments are unchanged. MonoCon allocates and
+   frees its own working arrays, so this interface can report a LAPACK error
+   after that storage has been released. The same output buffers can be
+   passed directly to a constrained least-squares solver.
+*/
+{ int info;
+  if (*n<2) error(_("at least two knots are needed to construct monotonicity constraints"));
+  info=MonoCon(Ad,bd,xd,*n,*control,*lower,*upper);
+  if (info) error(_("LAPACK routine %s failed: error code %d"),"dgtsv",info);
 }
-

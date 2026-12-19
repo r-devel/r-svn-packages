@@ -20,16 +20,14 @@ USA.*/
 #include <math.h>
 #include <stdlib.h>
 #include <float.h>
+#include <string.h>
 #include "mgcv.h"
-#include "matrix.h"
 #include "general.h"
 #include "tprs.h"
 
-/* Code for thin plate regression splines */
-
-#define ROUND(a) ((a)-(int)floor(a)>0.5) ? ((int)floor(a)+1):((int)floor(a))
-
-
+/* Code for thin plate regression splines.
+   Matrices are stored one column after another, as in R, BLAS and LAPACK.
+   Unless a leading dimension is supplied explicitly, it is the row count. */
 
 double eta_const(int m,int d) {
   /* compute the irrelevant constant for TPS basis */
@@ -73,29 +71,33 @@ static inline double fast_eta(int m,int d,double r,double f) {
   return(f);
 }
 
-void tpsE(matrix *E,matrix *X,int m,int d)
+static void tpsE(double *E,const double *X,int n,int m,int d)
+/* Form the n by n TPS kernel matrix E, with
 
-/* obtains E the tps penalty matrix (and all round weird object). It is assumed that the ith
-   row of X contains the co-ordinates of the ith datum. */
+                  E[i,j] = eta(m,d,||X[i,]-X[j,]||).
 
-{ int i,j,k,Xr,Xc;
-  double r,x,eta0,**EM,**XMi,**XMj,*xi,*xj;
-  (*E)=initmat(X->r,X->r);
-  EM = E->M;
-  eta0 = eta_const(m,d);
-  XMi = X->M;Xr = X->r;Xc = X->c;
-  for (i=0;i<Xr;i++,XMi++) for (XMj = X->M,j=0;j<i;j++,XMj++)
-  { r=0.0;
-    for (xi= *XMi,xj= *XMj,k=0;k<Xc;k++,xi++,xj++) { 
-      /*x=X->M[i][k]-X->M[j][k];*/
-      x = *xi - *xj;
-      r+=x*x; 
-    } 
-    /*r=sqrt(r);*/                       /* r= ||x_j-x_i||^2 where x_k is kth location vector */
-    EM[i][j]=EM[j][i]=fast_eta(m,d,r,eta0);
-  } 
+   The rows of the n by d matrix X are the spline's knot locations. m is the
+   derivative order in the wiggliness penalty and must satisfy 2*m>d.
+   For radial coefficients delta satisfying the polynomial side constraints,
+   delta'E delta is the wiggliness penalty of the full thin plate spline.
+
+   X is unchanged. The caller supplies storage for E; both triangles and its
+   zero diagonal are filled. fast_eta takes squared distances, avoiding an
+   unnecessary square root when d is even. */
+{ int i,j,k;
+  double r,z,eta0=eta_const(m,d);
+  for (i=0;i<n;i++) {
+    E[i + (ptrdiff_t)n*i]=0.0;
+    for (j=0;j<i;j++) {
+      r=0.0;
+      for (k=0;k<d;k++) {
+        z=X[i + (ptrdiff_t)n*k]-X[j + (ptrdiff_t)n*k];
+        r+=z*z;
+      }
+      E[i + (ptrdiff_t)n*j]=E[j + (ptrdiff_t)n*i]=fast_eta(m,d,r,eta0);
+    }
+  }
 }
-
 
 void gen_tps_poly_powers(int *pi,int *M,int *m, int *d)
 
@@ -130,37 +132,26 @@ void gen_tps_poly_powers(int *pi,int *M,int *m, int *d)
 }
 
 
-void tpsT(matrix *T,matrix *X,int m,int d)
+static void tpsT(double *T,const double *X,int n,int d,int M,const int *pin)
+/* Form the n by M polynomial matrix T for knots in the rows of n by d X.
+   The M columns span the null space of the TPS wiggliness penalty: all
+   monomials of total degree less than m, including a constant in column 0.
+   These are the unpenalized terms in the full spline. The radial coefficients
+   delta must satisfy T'delta=0 to identify the radial and polynomial parts.
 
-/* obtains tps constraint matrix T_{ij}=\phi_j(x_i) where x_i is location (vector) of ith obs. 
-   m is the order of the wiggliness penalty, d the dimension of the covariate vectors.
-   ith row of X is location of ith datum. 
-*/
-
-{ int M,i,j,k,*pin,z;
+   pin is the M by d array of non-negative integer powers returned by
+   gen_tps_poly_powers: T[i,j] = product_k X[i,k]^pin[j,k]. The penalty order
+   is encoded in these powers and M=choose(m+d-1,d). X and pin are unchanged;
+   the caller supplies storage for the output T. */
+{ int i,j,k,z;
   double x;
-  M=1;
-  for (i=0;i<d;i++) M*=d+m-1-i;
-  for (i=2;i<=d;i++) M/=i;     /* M = (m+d+1)!/(d!(m-d!) */
-
-  /* pin=(int **)CALLOC((size_t)M,sizeof(int *)); 
-     for (i=0;i<M;i++) pin[i]=(int *)CALLOC((size_t)d,sizeof(int));*/
-
-  pin = (int *)CALLOC((size_t) (M * d),sizeof(int));
-  gen_tps_poly_powers(pin, &M, &m, &d); /* pin[][] contains powers of polynomials in unpenalized basis */
-  
-  (*T)=initmat(X->r,M);
-  for (i=0;i<T->r;i++)
-  for (j=0;j<M;j++)
-  { x=1.0;/* for (k=0;k<d;k++) for (z=0;z<pin[j][k];z++) x *= X->M[i][k]; */
-    for (k=0;k<d;k++) for (z=0;z<pin[j + M * k];z++) x *= X->M[i][k];
-    T->M[i][j]=x;
+  for (j=0;j<M;j++) for (i=0;i<n;i++) {
+    x=1.0;
+    for (k=0;k<d;k++) for (z=0;z<pin[j + (ptrdiff_t)M*k];z++)
+      x*=X[i + (ptrdiff_t)n*k];
+    T[i + (ptrdiff_t)n*j]=x;
   }
-  
-  /*for (i=0;i<M;i++) FREE(pin[i]);*/
-  FREE(pin);
 }
-
 
 int null_space_dimension(int d, int m)
 
@@ -177,388 +168,405 @@ int null_space_dimension(int d, int m)
 }
 
 
-double tps_g(matrix *X,matrix *p,double *x,int d,int m,double *b,int constant)
+static void tps_basis(double *b,const double *Xu,int nu,const double *x,int d,
+                      int m,int M,const int *pin,double eta0)
+/* Evaluate the full TPS basis at the point x, a vector of d covariates.
+   Xu contains nu distinct knot locations as rows of a nu by d matrix. m is
+   the penalty order, M=choose(m+d-1,d), and pin is the M by d array of powers
+   describing the polynomial null space. eta0=eta_const(m,d) is supplied so
+   that this constant need not be recalculated at each evaluation point.
 
-/* Evaluates the thin plate spline of dimension d with wiggliness penalty of 
-   order m, at location x, g(x), say. Also returns vector b such that g(x)=b'p. 
-   In the interests of efficiency the index array coding for the polynomials 
-   spanning the null space of the penalty is stored statically and changed only 
-   when d or m change. Set d to zero to clear this memory. 
-   Calling with this d=0 when the memory is empty is now safe - thanks to
-   Luke Tierney for spotting that it was not always so!   
-   
-   It is assumed that coefficients of the null space of the penalty are at the end of p.
-
-   If constant == 0 then the model has no intercept term, while if constant ==1 it does.
-
-   - the intercept parameter is at p[p.r-M], if it is present.
-   
-   The rows of X contain the covariates from the original data-points, reduced to 
-   uniqueness (preferably in tprs_setup())
-
-  - if p.r==0 then the value of the spline is not returned - only b
-*/
-
-{ static int sd=0,sm=0,*pin,M;
-  static double eta0=1.0;
-  double r,g,z,**XM,*dum,*XMi,*pb;
-  int i,j,k,off,n;
-  if (sd==0&&d==0) return(0.0); /* There is nothing to clear up and nothing to calculate */
-  if (2*m<=d&&d>0) { m=0;while (2*m<d+2) m++;} 
-  if (sd!=d||sm!=m) /* then re-calculate the penalty null space basis and eta constant */
-  { if (sd>0&&sm>0) 
-    { /*for (i=0;i<M;i++) FREE(pin[i]);*/ FREE(pin);}
-    sd=d;sm=m;
-    if (d>0) /* get a new basis for the null space of the penalty */
-    { M=1;     /* dimension of penalty null space */
-      for (i=0;i<d;i++) M*=d+m-1-i;
-      for (i=2;i<=d;i++) M/=i;     /* M = (m+d+1)!/(d!(m-d!) */
-      /* pin=(int **)CALLOC((size_t)M,sizeof(int *)); 
-         for (i=0;i<M;i++) pin[i]=(int *)CALLOC((size_t)d,sizeof(int));*/
-      pin=(int *)CALLOC((size_t)(M*d),sizeof(int)); 
-      gen_tps_poly_powers(pin, &M, &m, &d);
-      eta0 = eta_const(m,d); /* constant multiplying eta */
-    } else return(0.0);
-  } /* end of change specific setup */
-  g=0.0;XM=X->M;n = X->r;
-  for (pb=b,i=0;i<n;i++,pb++)
-  { r=0.0;XMi=XM[i];
-    for (dum=x;dum<x+d;dum++) { z= *XMi - *dum;XMi++;r+=z*z;}
-    /* r = sqrt(r); */ /* eta set up to expect squared dist */ 
-    *pb = fast_eta(m,d,r,eta0);
-    if (p->r) g += *pb *p->V[i];
-  } 
-  off=1-constant;
-  for (i=off;i<M;i++,pb++) /* work through null space */
-  { r=1.0;
-    /* for (j=0;j<d;j++) for (k=0;k<pin[i][j];k++) r*=x[j];*/
-    
-    for (j=0;j<d;j++) for (k=0;k<pin[i+M*j];k++)  r*=x[j];
-    *pb = r; /* b->V[i+X->r-off]=r;*/
-    if (p->r) g+=p->V[i+n-off]*r;
-  } 
-  return(g);
+   The caller supplies b, of length nu+M. Its first nu entries are the radial
+   basis values eta(m,d,||x-Xu[i,]||), followed by M polynomial values. Thus
+   b'p evaluates the spline for full coefficients p=[delta',alpha']', with
+   radial coefficients delta and polynomial coefficients alpha. In a reduced
+   basis p=UZ*p_k, so b'UZ is a row of the regression spline design matrix.
+   Only b is modified; the caller owns all storage and precomputed powers. */
+{ int i,j,k;
+  double r,z;
+  for (i=0;i<nu;i++) {
+    r=0.0;
+    for (j=0;j<d;j++) {
+      z=Xu[i + (ptrdiff_t)nu*j]-x[j];r+=z*z;
+    }
+    b[i]=fast_eta(m,d,r,eta0);
+  }
+  /* Append the unpenalized monomials after the radial basis values. */
+  for (i=0;i<M;i++) {
+    r=1.0;
+    for (j=0;j<d;j++) for (k=0;k<pin[i + (ptrdiff_t)M*j];k++) r*=x[j];
+    b[nu+i]=r;
+  }
 }
 
-int Xd_row_comp(double *a,double *b,int k)
-
-/* service routine for Xd_strip(), compares k elements of two rows for equality */
-
-{ int i;
-  for (i=0;i<k;i++) if (a[i]!=b[i]) return(0);
-  return(1);
+static int tps_row_compare(const double *X,int n,int d,int a,int b)
+/* Compare rows a and b of the n by d knot-location matrix X, using
+   zero-based row indices. Return -1, 0 or 1 for lexicographically smaller,
+   equal or larger rows. All d covariates participate in the comparison, so
+   equality identifies repeated knot locations. X is unchanged. */
+{ int j;
+  double xa,xb;
+  for (j=0;j<d;j++) {
+    xa=X[a + (ptrdiff_t)n*j];xb=X[b + (ptrdiff_t)n*j];
+    if (xa<xb) return -1;
+    if (xa>xb) return 1;
+  }
+  return 0;
 }
 
-int *Xd_strip(matrix *Xd)
+int Xd_strip(double *X,int *ind,int n,int d)
+/* Find the distinct rows of an n by d covariate matrix X, sorting them in
+   increasing lexicographic order. Repeated locations must be removed before
+   constructing the TPS kernel, since they introduce redundant radial terms.
 
-/* The rows of Xd (excluding last col) contain the covariate values for
-   a set of data to which a thin plate spline is to be fitted. The purpose
-   of this routine is to locate co-incident points, and strip out redundant
-   copies of these points. At the same time a record is kept of what has 
-   been done, so that the function returns an array yxindex, such that 
-   yxindex[i] contains the row of the stripped down Xd that corresponds to 
-   the ith response datum. Note that the identification of ties involves 
-   sorting Xd - even if there are no ties.
-    
-   Note that this routine assumes that the final column of Xd consists of the 
-   integers 0 to Xd->r-1. These are vital for constructing the index.
+   The return value nu is the number of distinct rows. On entry X has leading
+   dimension n; on return its first nu*d entries contain the distinct rows,
+   packed with leading dimension nu. The rest of X is unspecified. The
+   caller supplies an integer array ind of length n, filled so that original
+   row i corresponds to output row ind[i], using zero-based indices. This map
+   restores observation order when constructing the regression design matrix.
+   For n=0, return zero without accessing X or ind.
 
-   On exit Xd->r will contain the number of unique covariate points.
-*/
-
-{ int *yxindex,start,stop,ok,i;
-  double xi,**dum;
-  yxindex = (int *)CALLOC((size_t)Xd->r,sizeof(int));
-  dum = (double **)CALLOC((size_t)Xd->r,sizeof(double *));
-  msort(*Xd);
-  start=stop=0;ok=1;
-  while(ok)
-  { /* look for start of run of equal rows ..... */
-    while(start<Xd->r-1&&!Xd_row_comp(Xd->M[start],Xd->M[start+1],Xd->c-1)) 
-    { /* Xd->M[start] not tied with anything, nothing to erase.... */
-      xi=Xd->M[start][Xd->c-1];
-      yxindex[ROUND(xi)]=start;
-      start++;
-    }
-    if (start==Xd->r-1) 
-    { ok=0; /* reached end with no more ties */
-      xi=Xd->M[start][Xd->c-1];
-      yxindex[ROUND(xi)]=start; /* final index entry needed */
-    }
-    if (ok) /* search for end of run */
-    { stop=start+1;
-      while(stop<Xd->r-1&&Xd_row_comp(Xd->M[stop],Xd->M[stop+1],Xd->c-1)) stop++;
-      for (i=start;i<=stop;i++) /* fill out the index array */
-      { xi=Xd->M[i][Xd->c-1];
-        yxindex[ROUND(xi)]=start;
-        dum[i-start]=Xd->M[i]; /* Rows stored to copy back onto end, so matrix can be freed properly */
+   Sort row indices rather than the data, then copy through a temporary
+   matrix so that repacking X cannot overwrite values still needed. All
+   temporary arrays are allocated and freed here; X and ind belong to the
+   caller. */
+{ int *order,*work,*swap,i,j,nu;
+  size_t width,lo,mid,hi,a,b,out;
+  double *Xu;
+  if (n<1) return 0;
+  order=(int *)CALLOC((size_t)n,sizeof(int));
+  work=(int *)CALLOC((size_t)n,sizeof(int));
+  for (i=0;i<n;i++) order[i]=i;
+  /* Merge sorted runs of row indices; ties retain their original order. */
+  for (width=1;width<(size_t)n;width*=2) {
+    for (lo=0;lo<(size_t)n;lo+=2*width) {
+      mid=lo+width;if (mid>(size_t)n) mid=n;
+      hi=mid+width;if (hi>(size_t)n) hi=n;
+      a=lo;b=mid;out=lo;
+      while (a<mid && b<hi) {
+        if (tps_row_compare(X,n,d,order[a],order[b])<=0) work[out++]=order[a++];
+        else work[out++]=order[b++];
       }
-      for (i=stop+1;i<Xd->r;i++)
-      { Xd->M[i-stop+start]=Xd->M[i];}
-      Xd->r -= stop-start;
-      for (i=1;i<=stop-start;i++)
-      { Xd->M[Xd->r-1+i]=dum[i];}
-    } 
+      while (a<mid) work[out++]=order[a++];
+      while (b<hi) work[out++]=order[b++];
+    }
+    swap=order;order=work;work=swap;
   }
-  FREE(dum); 
-  return(yxindex);
+  /* Record each distinct location and map every original row to it.
+     The sorting workspace now holds one representative index per location. */
+  nu=1;work[0]=order[0];ind[order[0]]=0;
+  for (i=1;i<n;i++) {
+    if (tps_row_compare(X,n,d,order[i-1],order[i])) work[nu++]=order[i];
+    ind[order[i]]=nu-1;
+  }
+  /* Repack with the reduced leading dimension only after reading all rows. */
+  Xu=(double *)CALLOC((size_t)nu*d,sizeof(double));
+  for (j=0;j<d;j++) for (i=0;i<nu;i++)
+    Xu[i + (ptrdiff_t)nu*j]=X[work[i] + (ptrdiff_t)n*j];
+  memcpy(X,Xu,(size_t)nu*d*sizeof(double));
+  FREE(Xu);FREE(order);FREE(work);
+  return nu;
 }
 
-void tprs_setup(double **x,double **knt,int m,int d,int n,int k,int constant,matrix *X,matrix *S,
-                matrix *UZ,matrix *Xu,int n_knots)
+static void tprs_reverse(double *A,int r,int c,int lda,int rows)
+/* Reverse the coordinate order along one dimension of an r by c matrix A.
+   With J a matrix having ones on its reverse diagonal, this replaces A by
+   J_r A if rows!=0, or A J_c otherwise. These reversals allow a QR
+   factorization to place constrained directions at the end of a TPS basis.
 
-/* Takes d covariates x_1,..,x_d and creates the truncated basis for an order m 
-   smoothing spline, returning the design matrix and wiggliness penalty matrix 
-   for this spline, along with the matrix transforming back to the regular basis.
-
-   The dimension of the truncated basis must be greater than the dimension of 
-   the null space of the penalty. 
-   
-   The inputs are:
-
-   x[i] = array of n values for covariate i (i=0..d-1)
-   m    = the order of the penalty (order of derivatives in penalty)
-          if 2m>d is not satisfied (e.g. if m==0) then m is set
-          to smallest value such that 2m>d+1 (ensures visual smoothness)
-   d    = the dimension of the spline = number of covariates.
-   n    = number of data.
-   k    = dimension of truncated basis. This must be greater than the
-          dimension of the null space of the penalty, which is 
-          M=(m+d-1)!/[d!(m-1)!]
-   constant = 0 if there is to be no intercept term in the model, 1 otherwise
-   knt[i] array of n_knot knot location values for covariate i
-   n_knot number of knots supplied - 0 for none meaning that the values in x 
-          are the knots. n_knots<k equivalent to 0. If n_knot=k then eigen
-          decomposition is redundant and is not performed.
-
-   The outputs are X, S and UZ such that the spline is fitted by minimising:
-
-                ||Xp_k - y||^2 + \lambda p_k'Sp_k
-
-   and p = UZ p_k, gives the parameters required to evaluate the spline using
-   the regular t.p.s. basis (with the parameters for the null space of the 
-   penalty being the last M elements of p). 
-
-   Also output is Xu, the matrix containing all the unique combinations of 
-   covariates (this is suitable for use by tps_g() when evaluating the spline)
-
-   This routine applies a linear transformation to the problem, intended to 
-   improve the numerical stability of the algorithm. The idea is that p_k is
-   replaced by W^{-1} p_k where W is diagonal and constructed so that the mean 
-   square size of each column of X is 1. Then the following substitutions take 
-   place:
-          X -> XW
-          UZ -> UZW
-          S  -> WSW  
-   Provided the user uses UZ to transform back to the t.p.s parameters the 
-   rescaling is transparent.
-*/
-
-{ matrix X1,E,U,v,TU,T,Z,p;
-  const char trans='T'; 
-  int l,i,j,M,*yxindex,pure_knot=0,nk,minus=-1,kk,one=1;
-  double w,*xc,*XMi,*Ea,*Ua,tol=DBL_EPSILON,*b,*a,*uz,alpha=1.0,beta=0.0,*p0,*p1;
-  tol = pow(tol,.7);
-
-  if (n_knots<k) /* then use the covariate points as knots */
-  { *Xu=initmat(n,d+1);
-    for (i=0;i<n;i++) { for (j=0;j<d;j++) Xu->M[i][j]=x[j][i];Xu->M[i][d]=(double)i;}
-  } else /* knot locations supplied */
-  { *Xu=initmat(n_knots,d+1);
-    for (i=0;i<n_knots;i++) { for (j=0;j<d;j++) Xu->M[i][j]=knt[j][i];Xu->M[i][d]=(double)i;}
-  }
-  /* Now the number of unique covariate "points" must be obtained */
-  /* and these points stored in Xu, to avoid problems with E */
-  yxindex=Xd_strip(Xu); /*yxindex[i] is the row of Xu corresponding to y[i] */
- 
-  
-  Xu->c--; /* hide indexing column */
-  if (Xu->r<k) 
-  error(_("A term has fewer unique covariate combinations than specified maximum degrees of freedom"));
-  if (2*m<=d) { m=0;while (2*m<d+2) m++;} 
-  tpsE(&E,Xu,m,d); /* The important matrix in the full t.p.s. problem */
-  tpsT(&T,Xu,m,d); /* The tps constraint matrix */
-  M=(int)T.c;       /* dimension of penalty null space */
-  /*ek=k-(d+1);*/  /* erroneous code - when I thought that -ve's must not be deleted */
-  if (k<M+1)  /* re-set basis dimension if it is impossibly small */
-  {  k=M+1;
-     if (Xu->r<k) error(_("A term has fewer unique covariate combinations than specified maximum degrees of freedom"));
-  }
-  if (Xu->r==k) pure_knot=1; /* basis dimension is number of knots - don't need eigen step */
-
-  if (pure_knot) /* don't need the lanczos step, but need to "fake" various matrices to make up for it! */
-  { *UZ=initmat(T.r+M-1+constant,T.r);
-    UZ->r=T.r;
-    TU=initmat(T.c,T.r);
-    for (i=0;i<T.r;i++) for (j=0;j<T.c;j++) TU.M[j][i]=T.M[i][j];
-    QT(*UZ,TU,1); /* UZ is now simply Z - but needs to be full, not just HH's */
-    for (i=0;i<T.r;i++) for (j=0;j<T.c;j++) TU.M[j][i]=T.M[i][j];
-    Z=initmat(M,T.r);
-    QT(Z,TU,0);  /* Still need Z as HH's for later */
-  } else
-  { v=initmat(k,1);    /* eigen-value matrix for E */
-
-  
-      nk = E.r;
-      Ea = (double *) CALLOC((size_t) (nk*nk),sizeof(double));
-      Ua = (double *) CALLOC((size_t) (nk*k),sizeof(double));
-      RArrayFromMatrix(Ea,nk,&E);
-      minus = -1;kk=k; 
-  
-      Rlanczos(Ea,Ua,v.M[0],&nk, &kk, &minus,&tol,&one); // final '&one' is for single thread version
-
-      U = Rmatrix(Ua,E.r,k);FREE(Ea);FREE(Ua);
-    
-  
-    /* Now form the constraint matrix for the truncated problem T'U */
-    TU=initmat(M,k);
-    matmult(TU,T,U,1,0);
-    /* Now TU \delta_k =0 is the constraint for this problem. To impose it use  */
-    /* a QT factorization on TU. i.e. TU Q = [0,B] where B is M by M and Q */
-    /* can be written Q=[Z,Y], where Z is the null space of the constraints. */
-    Z=initmat(M,TU.c);
-    QT(Z,TU,0);  /* Z now contains null space as series of householder rotations */
-    *UZ=initmat(U.r+M-1+constant,U.c);UZ->r=U.r;
-    mcopy(&U,UZ);
-    HQmult(*UZ,Z,0,0);UZ->c -= M;      /* Now UZ multiplied by truncated delta gives full delta */
-    UZ->c += M-1+constant;  /* adding cols for un-constrained terms to UZ */
-  }
-  UZ->r +=M-1+constant;
-  /* Now add the elements required to get UZ to map from whole real parameter vector to whole t.p.s. vector */
-  for (i=0;i<E.r;i++) for (j=k-M;j<UZ->c;j++) UZ->M[i][j]=0.0;
-  for (i=0;i<M-1+constant;i++) UZ->M[UZ->r-i-1][UZ->c-i-1]=1.0;
-  
-  /* Now construct the design matrix X = [Udiag(v)Z,T] .... */
-  if (n_knots<k&&!pure_knot) /* then the basis prior to truncation is pure spline basis: 6/5/2002 - !pure_knots added as bug fix*/
-  { X1=initmat(U.r,k);
-    mcopy(&U,&X1); /* now form Udiag(v) */
-    for (i=0;i<X1.r;i++) for (j=0;j<X1.c;j++) X1.M[i][j]*=v.V[j];
-    HQmult(X1,Z,0,0);  /* form Udiag(v)Z */
-    for (i=0;i<X1.r;i++) for (j=X1.c-M;j<X1.c;j++) X1.M[i][j]=0.0;
-    /*now add in T (minus first column if constant=0) */
-    if (constant)
-    for (i=0;i<X1.r;i++) for (j=0;j<T.c;j++) X1.M[i][X1.c-M+j]=T.M[i][j];
-    else 
-    { for (i=0;i<X1.r;i++) for (j=1;j<T.c;j++) X1.M[i][X1.c-M+j-1]=T.M[i][j];X1.c--;}
-    /* now map the design matrix back onto the design matrix for the original data */
-    /* undoing what had to be done to deal with tied covariates ...... */
-    *X=initmat(n,X1.c);
-    for (i=0;i<n;i++)
-    { l=yxindex[i];
-      for (j=0;j<X1.c;j++) X->M[i][j]=X1.M[l][j];
+   A uses leading dimension lda, which may exceed r. Only its first r rows
+   and c columns are modified, so any additional allocated rows are untouched.
+   The operation is in place and requires no additional storage. */
+{ int i,j;
+  double z;
+  if (rows) {
+    for (j=0;j<c;j++) for (i=0;i<r/2;i++) {
+      z=A[i + (ptrdiff_t)lda*j];
+      A[i + (ptrdiff_t)lda*j]=A[r-1-i + (ptrdiff_t)lda*j];
+      A[r-1-i + (ptrdiff_t)lda*j]=z;
     }
-    freemat(X1);
-  } else /* the user supplied a set of knots to generate the original un-truncated basis */
-  { p.r=0; /* don't want a value from tps_g() */
+  } else {
+    for (j=0;j<c/2;j++) for (i=0;i<r;i++) {
+      z=A[i + (ptrdiff_t)lda*j];
+      A[i + (ptrdiff_t)lda*j]=A[i + (ptrdiff_t)lda*(c-1-j)];
+      A[i + (ptrdiff_t)lda*(c-1-j)]=z;
+    }
+  }
+}
+
+static int tprs_qmult(double *A,int r,int c,int lda,double *qr,int nq,int M,
+                      double *tau,int left,int transpose)
+/* Apply the TPS constraint transformation Q=J Qr J to an r by c matrix A,
+   where J reverses nq coordinates. The first nq-M columns of Q span the
+   null space of the constraint matrix; its last M columns span the
+   constrained directions. Qr is represented by the M Householder reflectors
+   in the nq by M array qr and the M multipliers tau, as returned by dgeqrf.
+
+   If left!=0 replace A by Q A, otherwise by A Q; transpose!=0 applies Q'
+   instead of Q. Thus nq must equal r for left multiplication, c otherwise.
+   A has leading dimension lda, which may exceed r. qr has leading dimension
+   nq. Only A is modified; qr and tau are reused for other transformations.
+
+   Applying J before and after dormqr gives the required coordinate order
+   without forming Q explicitly. Return LAPACK's info code (zero on success)
+   so that the caller can release its own arrays before reporting an error.
+   The LAPACK workspace is allocated and freed within this routine. */
+{ char side=left ? 'L':'R',trans=transpose ? 'T':'N';
+  int info,lwork=-1;
+  double work1,*work;
+  /* Query the workspace for this matrix size and multiplication side. */
+  F77_CALL(dormqr)(&side,&trans,&r,&c,&M,qr,&nq,tau,A,&lda,
+                   &work1,&lwork,&info FCONE FCONE);
+  if (info) return info;
+  lwork=(int)work1;
+  work=(double *)CALLOC((size_t)lwork,sizeof(double));
+  /* Apply Qr or Qr' between coordinate reversals on the selected side. */
+  tprs_reverse(A,r,c,lda,left);
+  F77_CALL(dormqr)(&side,&trans,&r,&c,&M,qr,&nq,tau,A,&lda,
+                   work,&lwork,&info FCONE FCONE);
+  tprs_reverse(A,r,c,lda,left);
+  FREE(work);
+  return info;
+}
+
+static void tprs_setup(double *x,double *knt,int m,int d,int n,int k,double *X,
+                       double *S,double *UZ,double *Xu,int *nXu,int n_knots)
+/* Construct a rank k thin plate regression spline in d covariates, with a
+   wiggliness penalty on derivatives of order m. The full TPS has the form
+
+     f(x) = sum_i delta[i] eta(m,d,||x-Xu[i,]||) + sum_j alpha[j] phi_j(x),
+
+   where Xu contains nu distinct knot locations. The M=choose(m+d-1,d)
+   polynomials phi_j span the penalty null space. Writing T[i,j]=phi_j(Xu[i,])
+   and E[i,j]=eta(m,d,||Xu[i,]-Xu[j,]||), the side constraints are T'delta=0
+   and the wiggliness penalty is delta'E delta.
+
+   Inputs:
+   x       n by d matrix of covariates, with one observation per row.
+   knt     n_knots by d matrix of supplied knot locations. If n_knots<k,
+           use the data locations x as knots instead; knt is then unused.
+   m       penalty order. If 2*m<=d, use the smallest order with 2*m>d+1.
+   d,n,k   covariate dimension, observation count and required basis dimension.
+           k must exceed M so that at least one penalized term is present.
+   Neither x nor knt is changed. Any desired covariate centering must already
+   have been applied to both matrices using the same shifts.
+
+   Outputs:
+   X       n by k design matrix, in the original observation order.
+   S       k by k penalty matrix, with its last M rows and columns zero.
+   UZ      (nu+M) by k matrix mapping reduced coefficients p_k to the full
+           coefficients p=[delta',alpha']'=UZ*p_k. Polynomial coefficients
+           occupy the last M rows, and the polynomial basis terms are the
+           last M columns of X, UZ and S.
+   Xu      nu by d matrix of sorted distinct knot locations.
+   nXu     returns nu. Xu and UZ are packed using their returned row counts
+           as leading dimensions, even if their allocated buffers are larger.
+   The caller supplies all output arrays: X needs n*k entries and S k*k;
+   Xu and UZ need space for nk*d and (nk+M)*k entries before duplicates are
+   removed, where nk is the number of selected data or knot locations.
+
+   Retain the k eigenvectors U of E having largest magnitude eigenvalues v,
+   including negative eigenvalues. In this space the constraints become
+   (T'U) delta_k=0. An orthonormal basis Z for their null space gives
+
+        X_unique = [U diag(v) Z, T],    delta = U Z beta,
+        p_k = [beta',alpha']',         S = blockdiag(Z' diag(v) Z,0).
+
+   When nu=k, no spectral truncation is needed: use U=I and E in place of
+   diag(v). Supplied-knot bases are evaluated at the data locations using UZ.
+   Finally let W have diagonal entries equal to the inverse column RMS of X.
+   Replacing X by XW, UZ by UZW and S by WSW improves numerical scaling while
+   preserving both fitted spline values and their wiggliness penalties.
+
+   Working arrays belong to this routine and are freed on return, or before
+   reporting a LAPACK error. The caller retains ownership of the outputs. */
+{ int i,j,M,nu,nk,nuz,one=1,minus=-1,kk,info,lwork=-1,*yxindex,*pin;
+  int pure_knot,use_data=n_knots<k;
+  double *E,*T,*U=NULL,*v=NULL,*qr,*tau,*work=NULL,*X1=NULL,*b=NULL,*xc=NULL;
+  double alpha=1.0,beta=0.0,work1,w,tol=pow(DBL_EPSILON,.7);
+  const char trans='T',notrans='N',*lapack="dgeqrf";
+
+  /* Determine the penalty null space before allocating any working arrays.
+     k cannot be raised here, since the caller has already sized the outputs. */
+  if (2*m<=d) { m=0;while (2*m<d+2) m++; }
+  M=null_space_dimension(d,m);
+  if (k<M+1) error(_("basis dimension is too small for the penalty null space"));
+
+  /* Strip repeated knot locations and retain the map back to data rows.
+     When using supplied knots, their ordering need not match the data. */
+  nk=use_data ? n:n_knots;
+  memcpy(Xu,use_data ? x:knt,(size_t)nk*d*sizeof(double));
+  yxindex=(int *)CALLOC((size_t)nk,sizeof(int));
+  nu=Xd_strip(Xu,yxindex,nk,d);*nXu=nu;
+  if (nu<k) {
+    FREE(yxindex);
+    error(_("A term has fewer unique covariate combinations than specified maximum degrees of freedom"));
+  }
+  pure_knot=nu==k;nuz=nu+M;
+
+  /* Form the full TPS kernel E and polynomial side constraints T. */
+  E=(double *)CALLOC((size_t)nu*nu,sizeof(double));
+  T=(double *)CALLOC((size_t)nu*M,sizeof(double));
+  pin=(int *)CALLOC((size_t)M*d,sizeof(int));
+  gen_tps_poly_powers(pin,&M,&m,&d);
+  tpsE(E,Xu,nu,m,d);tpsT(T,Xu,nu,d,M,pin);
+  qr=(double *)CALLOC((size_t)k*M,sizeof(double));
+  tau=(double *)CALLOC((size_t)M,sizeof(double));
+  memset(UZ,0,(size_t)nuz*k*sizeof(double));
+  memset(S,0,(size_t)k*k*sizeof(double));
+
+  if (pure_knot) {
+    /* Use the full radial basis, so the constraint matrix is simply T'. */
+    for (j=0;j<M;j++) for (i=0;i<k;i++) qr[i + (ptrdiff_t)k*j]=T[i + (ptrdiff_t)nu*j];
+    for (i=0;i<k;i++) UZ[i + (ptrdiff_t)nuz*i]=1.0;
+    memcpy(S,E,(size_t)k*k*sizeof(double));
+  } else {
+    /* Truncate E to its k largest magnitude eigenpairs. Rlanczos accumulates
+       eigenvectors into U, so U must initially be zero, as supplied by CALLOC. */
+    U=(double *)CALLOC((size_t)nu*k,sizeof(double));
+    v=(double *)CALLOC((size_t)k,sizeof(double));
+    kk=k;
+    nk=nu; /* Rlanczos returns the iteration count in its n argument. */
+    Rlanczos(E,U,v,&nk,&kk,&minus,&tol,&one);
+    /* Store the transpose of A=T'U, the constraints in truncated coordinates. */
+    F77_CALL(dgemm)(&trans,&notrans,&k,&M,&nu,&alpha,U,&nu,T,&nu,
+                    &beta,qr,&k FCONE FCONE);
+    for (j=0;j<k;j++) {
+      memcpy(UZ + (ptrdiff_t)nuz*j,U + (ptrdiff_t)nu*j,(size_t)nu*sizeof(double));
+      S[j + (ptrdiff_t)k*j]=v[j];
+    }
+  }
+  FREE(E);E=NULL; /* The radial penalty is now stored in S. */
+
+  /* To obtain A Q=[0,B], factor J A'=Qr R, where J reverses k coordinates.
+     Then Q=J Qr J, since A J Qr J=R'J has its first k-M columns zero.
+     Consequently Z is formed by the first k-M columns of Q. qr and tau
+     retain its reflectors for constructing UZ, X and S without storing Q. */
+  tprs_reverse(qr,k,M,k,1);
+  F77_CALL(dgeqrf)(&k,&M,qr,&k,tau,&work1,&lwork,&info);
+  if (info) goto cleanup;
+  lwork=(int)work1;work=(double *)CALLOC((size_t)lwork,sizeof(double));
+  F77_CALL(dgeqrf)(&k,&M,qr,&k,tau,work,&lwork,&info);
+  if (info) goto cleanup;
+  FREE(work);work=NULL;
+  lapack="dormqr";
+
+  /* Construct the full coefficient map: radial block U Z and a separate
+     identity block for the M unpenalized polynomial coefficients. The top
+     block has nu rows but leading dimension nuz, allowing the appended rows. */
+  info=tprs_qmult(UZ,nu,k,nuz,qr,k,M,tau,0,0);
+  if (info) goto cleanup;
+  for (j=k-M;j<k;j++) memset(UZ + (ptrdiff_t)nuz*j,0,(size_t)nu*sizeof(double));
+  for (i=0;i<M;i++) UZ[nu+i + (ptrdiff_t)nuz*(k-M+i)]=1.0;
+
+  if (use_data && !pure_knot) {
+    /* At data-derived knots, E U=U diag(v) supplies the radial design block
+       directly. Append T, then undo duplicate removal and restore data order. */
+    X1=(double *)CALLOC((size_t)nu*k,sizeof(double));
+    for (j=0;j<k;j++) for (i=0;i<nu;i++) X1[i + (ptrdiff_t)nu*j]=U[i + (ptrdiff_t)nu*j]*v[j];
+    info=tprs_qmult(X1,nu,k,nu,qr,k,M,tau,0,0);
+    if (info) goto cleanup;
+    memcpy(X1 + (ptrdiff_t)nu*(k-M),T,(size_t)nu*M*sizeof(double));
+    for (j=0;j<k;j++) for (i=0;i<n;i++) X[i + (ptrdiff_t)n*j]=X1[yxindex[i] + (ptrdiff_t)nu*j];
+  } else {
+    /* For supplied knots, or a full basis without an eigendecomposition,
+       evaluate the full TPS at each datum and map its basis values through
+       UZ. Write the row b'UZ directly into X using stride n between columns. */
+    b=(double *)CALLOC((size_t)nuz,sizeof(double));
     xc=(double *)CALLOC((size_t)d,sizeof(double));
-    kk = (int) UZ->r;
-    b=(double *)CALLOC((size_t)kk,sizeof(double));  /* initmat((long)UZ->r,1L);*/
-    *X=initmat(n,k);
-    a = (double *)CALLOC((size_t)k,sizeof(double));
-    /* following loop can dominate computational cost, so it is worth 
-       using BLAS routines and paying some attention to efficiency */
-    uz = (double *) CALLOC((size_t)(kk*k),sizeof(double));
-    RArrayFromMatrix(uz,kk,UZ);
-    for (i=0;i<n;i++) { 
-      for (j=0;j<d;j++) xc[j]=x[j][i];
-      tps_g(Xu,&p,xc,d,m,b,constant);
-      /* now X1'[UZ] p_k evaluates to the correct thing */
-      
-      /* UZ is kk by k */
-      F77_CALL(dgemv)(&trans,&kk,&k,&alpha,uz,&kk, b, &one,&beta, a, &one FCONE); /* BLAS call for (UZ)'b */
-      XMi = X->M[i];
-      for (p0=a,p1=a+k;p0<p1;p0++,XMi++) *XMi = *p0;
-
-      /* XMi=X->M[i]; UZM=UZ->M;
-      for (j=0;j<k;j++) // form [UZ]'X1 
-      { for (l=0;l<kk;l++) *XMi += UZM[l][j]*b[l];
-        XMi++;      
-      } */
+    w=eta_const(m,d);
+    for (i=0;i<n;i++) {
+      for (j=0;j<d;j++) xc[j]=x[i + (ptrdiff_t)n*j];
+      tps_basis(b,Xu,nu,xc,d,m,M,pin,w);
+      F77_CALL(dgemv)(&trans,&nuz,&k,&alpha,UZ,&nuz,b,&one,&beta,X+i,&n FCONE);
     }
-    tps_g(Xu,&p,xc,0,0,b,constant); /* tell tps_g to clear up its internally allocated memory - only d=0 matters here*/
-    FREE(xc);FREE(b);FREE(a);FREE(uz);
   }
-  /* Next, create the penalty matrix...... */
-  *S=initmat(k,k); /* form Z'SZ */
-  if (pure_knot) mcopy(&E,S);
-  else for (i=0;i<v.r;i++) S->M[i][i]=v.V[i];
-  HQmult(*S,Z,0,0);HQmult(*S,Z,1,1);
-  for (i=0;i<S->r;i++) for (j=S->r-M;j<S->r;j++) S->M[i][j]=S->M[j][i]=0.0;
-  if (!constant) {S->r--;S->c--;}
-  /* Now linearly transform everything so that numerical properties of X are as nice as possible.
-     Specifically, rescale each column of X so that it has rms value 1. X -> XW.
-     This means that S -> WSW and UZ -> UZW.  
-  */
- 
-  for (i=0;i<X->c;i++)
-  { w=0; for (j=0;j<X->r;j++) w+=X->M[j][i]*X->M[j][i]; w=sqrt(w/X->r);
-    for (j=0;j<X->r;j++) X->M[j][i]/=w;
-    for (j=0;j<UZ->r;j++) UZ->M[j][i]/=w;
-    for (j=0;j<S->r;j++) S->M[i][j]/=w;
-    for (j=0;j<S->r;j++) S->M[j][i]/=w;
-  }  
-  FREE(yxindex);freemat(Z);freemat(TU);freemat(E);freemat(T);
-  if (!pure_knot) {freemat(U);freemat(v);}
-}
 
+  /* Transform the radial penalty by Q'SQ. Only the leading k-M directions
+     are fitted as radial terms; polynomial terms have exactly zero penalty. */
+  info=tprs_qmult(S,k,k,k,qr,k,M,tau,0,0);
+  if (info) goto cleanup;
+  info=tprs_qmult(S,k,k,k,qr,k,M,tau,1,1);
+  if (info) goto cleanup;
+  for (j=k-M;j<k;j++) for (i=0;i<k;i++) S[i + (ptrdiff_t)k*j]=S[j + (ptrdiff_t)k*i]=0.0;
+
+  /* Normalize the columns of X to unit RMS, applying the same coefficient
+     transformation to UZ and to both rows and columns of S: XW, UZW, WSW. */
+  for (i=0;i<k;i++) {
+    w=sqrt((double)n)/F77_CALL(dnrm2)(&n,X + (ptrdiff_t)n*i,&one);
+    F77_CALL(dscal)(&n,&w,X + (ptrdiff_t)n*i,&one);
+    F77_CALL(dscal)(&nuz,&w,UZ + (ptrdiff_t)nuz*i,&one);
+    F77_CALL(dscal)(&k,&w,S + (ptrdiff_t)k*i,&one);
+    F77_CALL(dscal)(&k,&w,S+i,&k);
+  }
+
+cleanup:
+  /* Both successful completion and LAPACK failures release the working
+     arrays here. Optional arrays are allocated only on their relevant path. */
+  FREE(yxindex);FREE(pin);FREE(T);FREE(qr);FREE(tau);
+  if (E) FREE(E);
+  if (U) FREE(U);
+  if (v) FREE(v);
+  if (work) FREE(work);
+  if (X1) FREE(X1);
+  if (b) FREE(b);
+  if (xc) FREE(xc);
+  if (info) error(_("LAPACK routine %s failed: error code %d"),lapack,info);
+}
 
 void construct_tprs(double *x,int *d,int *n,double *knt,int *nk,int *m,int *k,double *X,double *S,
                     double *UZ,double *Xu,int *nXu,double *C)
-/* inputs: 
-   x contains the n values of each of the d covariates, stored end to end
-   knt contains the nk knot locations packed as x
-   m is the order of the penalty 
-   k is the basis dimension
-   max_knots is the maximum number of knots to allow in t.p.r.s. setup.   
+/* R interface for constructing the TPS regression problem
 
-   outputs:
-   X is the n by k model matrix
-   S is the K by K penalty matrix
-   UZ is the (nXu+M) by k matrix transforming from the truncated to full bases
-   Xu is the nXu by d matrix of unique covariate combinations
-   C is the 1 by k sum to zero constraint matrix 
-*/ 
+                   ||X p_k - y||^2 + lambda p_k'S p_k.
 
-{ double **xx,**kk=NULL,*dum,**XM;
-  matrix Xm,Sm,UZm,Xum;
-  int i,j,Xr;
-  xx=(double **)CALLOC((size_t)(*d),sizeof(double*));
-  for (i=0;i<*d;i++) xx[i]=x + i * *n;
-  if (*nk)
-  { kk=(double **)CALLOC((size_t)(*d),sizeof(double*));
-    for (i=0;i<*d;i++) kk[i]=knt + i * *nk;
+   Inputs x and knt contain n by d observation covariates and nk by d knot
+   locations, each stored one column after another. Use data locations when
+   nk<k. m is the derivative order of the penalty, using the smallest order
+   with 2*m>d+1 when 2*m<=d; M=choose(m+d-1,d) is the polynomial null-space
+   dimension. The requested basis size k must exceed M. Covariates and knots
+   must already be centered using the same shifts if centering is required.
+
+   The caller supplies X (n by k), S (k by k), UZ (at least (nXu+M) by k),
+   Xu (at least nXu by d) and C (length k). On return nXu gives the number of
+   distinct selected knots, Xu contains their sorted coordinates, and
+   p=UZ*p_k gives the full radial and polynomial TPS coefficients. UZ and Xu
+   are packed with leading dimensions nXu+M and nXu, respectively. Before
+   nXu is known, size their buffers using the selected knot count as an upper
+   bound. C contains the column sums of X, so C*p_k=0 imposes a sum-to-zero
+   constraint on fitted spline values. X, S and UZ include the column scaling
+   that gives each column of X unit RMS. Inputs and their dimensions are
+   unchanged, except for the output nXu. */
+{ int i,j;
+  tprs_setup(x,knt,*m,*d,*n,*k,X,S,UZ,Xu,nXu,*nk);
+  /* Form the identifiability constraint in the scaled regression basis. */
+  for (j=0;j<*k;j++) {
+    C[j]=0.0;
+    for (i=0;i<*n;i++) C[j]+=X[i + (ptrdiff_t)*n*j];
   }
-  tprs_setup(xx,kk,*m,*d,*n,*k,1,&Xm,&Sm,&UZm,&Xum,*nk); /* Do actual setup */
-  RArrayFromMatrix(X,Xm.r,&Xm);
-  RArrayFromMatrix(S,Sm.r,&Sm);
-  RArrayFromMatrix(UZ,UZm.r,&UZm);  
-  RArrayFromMatrix(Xu,Xum.r,&Xum);
-  *nXu=Xum.r;  
-  /* construct the sum to zero constraint */
-  dum=C;XM=Xm.M;Xr=Xm.r;
-  for (i=0;i< *k;i++)
-  { *dum = 0.0;
-    for (j=0;j<Xr;j++) *dum += XM[j][i];
-    dum++;
-  }
-  freemat(Xm);
-  freemat(Sm);
-  freemat(UZm);
-  freemat(Xum);
-  FREE(xx);if(*nk) FREE(kk);
 }
 
 void predict_tprs(double *x, int *d,int *n,int *m,int *k,int *M,double *Xu,int *nXu,
                   double *UZ,double *by,int *by_exists,double *X)
-/* inputs are:
-   * The n values of the d covariates at which to predict - covariates packed end to end in x
-     - any required centering to be done before this call.
-   * m is the penalty order and M the null space dimension
-   * k is the rank of the basis
-   * Xu is the nXu by d matrix of unique covariate values
-   * UZ is the basis of the reduced space 
+/* Construct the prediction matrix for a fitted TPS regression basis.
+   x is an n by d matrix of prediction covariates, centered with the same
+   shifts used during construction. m is the penalty order and M is the
+   dimension of its full polynomial null space, including the constant.
+   If 2*m<=d, m is reset in place to the smallest order with 2*m>d+1.
 
-   returns the n by k matrix X mapping the parameters to the predicted values.
+   Xu is the nXu by d matrix of distinct knots, and UZ is the (nXu+M) by k
+   coefficient map from construction. Their leading dimensions must be nXu
+   and nXu+M. The k reduced coefficients give full TPS coefficients UZ*p_k,
+   so a row of the prediction matrix is b(x)'UZ, where b(x) contains the
+   nXu radial basis values followed by the M polynomial basis values.
+
+   The caller supplies the n by k output X. If by_exists!=0, also supply n
+   observation-specific multipliers in by: row i of X is multiplied by by[i].
+   Otherwise by is unused. A zero multiplier gives an exactly zero row and
+   avoids evaluating the full basis. All matrices use column-major storage.
+   Apart from the optional reset of m, only X is modified; local working
+   arrays and polynomial powers are allocated and freed within this routine.
 */
 { double *b,by_mult,*xx,*a,*xp,*xxp,*xxp1,*xp1,*Xp,alpha=1.0,beta=0.0,*Xup,*Xup1,r,z,*pb,
          eta0;
@@ -571,17 +579,13 @@ void predict_tprs(double *x, int *d,int *n,int *m,int *k,int *M,double *Xu,int *
   gen_tps_poly_powers(pin, M, m, d);
   eta0 = eta_const(*m,*d);
 
-  /*Xum=Rmatrix(Xu,*nXu,*d);*/
   nobsM = *nXu + *M;
-  /* UZm=Rmatrix(UZ,nobsM,*k);*/
-  b=(double *)CALLOC((size_t)nobsM,sizeof(double)); /* initmat(UZm.r,1L);*/
+  b=(double *)CALLOC((size_t)nobsM,sizeof(double));
   a=(double *)CALLOC((size_t)*k,sizeof(double));
-  /* Xm=initmat((long)*n,(long)*k);*/
   xx=(double*)CALLOC((size_t) *d,sizeof(double));
   for (Xp=X,xp=x,i=0;i< *n;i++,xp++,Xp++) 
   { if (*by_exists) by_mult=by[i]; else by_mult=1.0;
     if (by_mult==0.0) {         /* then don't waste flops on calculating stuff that will only be zeroed */
-      /*for (j=0;j< *k ;j++) Xm.M[i][j]=0.0;*/
       for (xxp=Xp,j=0;j < *k;j++,xxp+= *n) *xxp = 0.0; 
     } else {                   /* proceed as normal */
       for (xxp=xx,xxp1=xx + *d,xp1=xp;xxp < xxp1;xxp++,xp1 += *n) *xxp = *xp1; /*xx[j]=x[j * *n + i];*/
@@ -598,27 +602,14 @@ void predict_tprs(double *x, int *d,int *n,int *m,int *k,int *M,double *Xu,int *
         for (j=0;j<*d;j++) for (kk=0;kk<pin[l + *M * j];kk++)  r *= xx[j];
         *pb = r; 
       } 
-      /*tps_g(&Xum,&p,xx,*d,*m,b,1);*/             
-      /*j=0;
-        mgcv_mmult(a,UZ,b,&one,&j,k,&one,&nobsM);*/ /* get a=(UZ)'b */
       F77_CALL(dgemv)(&trans,&nobsM,k,&alpha,UZ,&nobsM, b, &one,&beta, a, &one FCONE); /* BLAS call for (UZ)'b */
       if (*by_exists)
       for (xp1=Xp,xxp=a,xxp1=a + *k;xxp<xxp1;xxp++,xp1+= *n) *xp1 = *xxp * by_mult; 
       else 
       for (xp1=Xp,xxp=a,xxp1=a + *k;xxp<xxp1;xxp++,xp1+= *n) *xp1 = *xxp;
       
-      /* for (j=0;j< *k;j++) 
-      { Xm.M[i][j]=0.0;
-        for (l=0;l<UZm.r;l++) Xm.M[i][j] += b[l]*UZm.M[l][j];  // forming b'UZ 
-        Xm.M[i][j] *= by_mult;
-      }*/
     }
   }
-  /* Now clean up and copy X back.*/
-  /* RArrayFromMatrix(X,Xm.r,&Xm); freemat(Xm);*/
-  /*tps_g(&Xum,&p,x,0,0,b,1);*/ /* have tps_g clear up */ 
-  /*freemat(Xum);*/
-  /*freemat(UZm);*/
   FREE(b);FREE(a);
   FREE(xx);FREE(pin);
 }
