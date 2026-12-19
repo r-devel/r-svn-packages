@@ -1839,7 +1839,7 @@ bfgs <-  function(lsp,X,y,Eb,UrS,L,lsp0,offset,U1,Mp,family,weights,
     spind <- if (nind>0) 1:nind else rep(0,0) ## index of smooth parameters
     rspind <-if (nrow(b$dVkk)) 1:nrow(b$dVkk) else rep(0,0)
   }  
-  L0 <- L[rspind,spind] ##if (nrow(L)!=nrow(b$dVkk)) L[spind,spind] else L
+  L0 <- L[rspind,spind,drop=FALSE] ##if (nrow(L)!=nrow(b$dVkk)) L[spind,spind] else L
   
   initial$dVkk <- diag(t(L0) %*% b$dVkk %*% L0)
   initial$score <- score;initial$grad <- grad;

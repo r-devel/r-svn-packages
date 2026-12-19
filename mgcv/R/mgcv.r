@@ -1563,8 +1563,9 @@ gam.setup <- function(formula,pterms,
     ef0 <- indi <- (1:length(ind))[ind]
     if (length(indi)>0) for (i in 1:length(indi)) {
       ## find "effective zero" to replace each zero s.p. with
-      ii <- G$off[i]:(G$off[i]+ncol(G$S[[i]])-1) 
-      ef0[i] <- norm(G$X[,ii],type="F")^2/norm(G$S[[i]],type="F")*.Machine$double.eps*.1
+      j <- indi[i]
+      ii <- G$off[j]:(G$off[j]+ncol(G$S[[j]])-1) 
+      ef0[i] <- norm(G$X[,ii,drop=FALSE],type="F")^2/norm(G$S[[j]],type="F")*.Machine$double.eps*.1
     }
     lsp0[!ind] <- log(lsp0[!ind])
     lsp0[ind] <- log(ef0) ##log(.Machine$double.xmin)*1000 ## zero fudge
@@ -1803,14 +1804,14 @@ gam.outer <- function(lsp,fscale,family,control,method,optimizer,criterion,scale
         ## compute cross validated residuals...
         eta.cv <- attr(object$gcv.ubre,"eta.cv")
         fitted0 <- object$fitted.values 
+        ## eta.cv already includes the offsets.
         if (inherits(object$family,"general.family")) {
           for (j in 1:ncol(eta.cv)) {
             object$fitted.values[,j] <-
-	      if (j <= length(G$offset)&&!is.null(G$offset[[j]])) family$linfo[[j]]$linkinv(eta.cv[,j]+G$offset[[j]]) else 
-                family$linfo[[j]]$linkinv(eta.cv[,j])
+              family$linfo[[j]]$linkinv(eta.cv[,j])
           }	
         } else {
-          object$fitted.values <- object$family$linkinv(eta.cv+G$offset) 
+          object$fitted.values <- object$family$linkinv(eta.cv) 
         }
         rsd1 <- residuals.gam(object) ## CV residuals
 	ii <- !is.finite(rsd1);if (any(ii)) rsd1[ii] <- rsd0[ii]

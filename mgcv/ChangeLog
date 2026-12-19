@@ -23,6 +23,8 @@ present, and reparameterization needs checking (also for bam).
 
 1.9-6
 
+* Some further missing drop=FALSE failures fixed, thanks to Gavin Simpson 
+
 * qp.c, tprs.c and mgcv.c re-written to avoid use of ancient matrix library
   that was in matrix.c.
 
