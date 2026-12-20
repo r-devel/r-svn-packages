@@ -10,7 +10,7 @@ functionals of smooth functions of (possibly dummy) predictors.
 Specifically let \eqn{y_i}{y_i} denote an independent random variable 
 with mean \eqn{\mu_i}{mu_i} and an exponential family distribution, or failing 
 that a known mean variance relationship suitable for use of quasi-likelihood methods. 
-Then the the linear predictor of a GAM has a structure something like
+Then the linear predictor of a GAM has a structure something like
  
 \deqn{g(\mu_i) = {\bf X}_i{\beta} + f_1(x_{1i},x_{2i}) + f_2(x_{3i}) + L_i f_3(x_4) + 
 \ldots}{g(mu_i)=X_i b + f_1(x_1i,x_2i) + f_2(x_3i) + L_i f_3(x_4) + ...}
@@ -140,7 +140,7 @@ The example code below also illustrates the use of factor \code{by} variables.
 If a \code{by} variable is present and numeric (rather than a factor) then the corresponding smooth is only subjected 
 to an identifiability constraint if (i) the \code{by} variable is a constant vector, or, (ii) for a matrix 
 \code{by} variable, \code{L}, if \code{L\%*\%rep(1,ncol(L))} is constant or (iii) if a user defined smooth constructor 
-supplies an identifiability constraint explicitly, and that constraint has an attibute \code{"always.apply"}. 
+supplies an identifiability constraint explicitly, and that constraint has an attribute \code{"always.apply"}. 
 }
 
 \section{Linking smooths with `id'}{
@@ -178,7 +178,7 @@ smooth are supplied as matrices, then summation of the evaluated smooth over the
 covariate matrix and any \code{by} variable matrix must be of the same dimension. Consider, for example the term\cr
 \code{s(X,Z,by=L)}\cr
 where \code{X}, \code{Z} and \code{L} are \eqn{n \times p}{n by p} matrices. Let \eqn{f}{f} denote the thin plate regression 
-spline specified. The resulting contibution to the \eqn{i^{\rm th}}{ith} 
+spline specified. The resulting contribution to the \eqn{i^{\rm th}}{ith} 
 element of the linear predictor is 
 \deqn{\sum_{j=1}^p L_{ij}f(X_{ij},Z_{ij})}{sum_j^p L_ij f(X_ij,Z_ij)}
 If no \code{L} is supplied then all its elements are taken as 1. In R code terms, let \code{F} denote the \eqn{n \times p}{n by p} 
@@ -229,7 +229,7 @@ smoothing parameter, for this penalty. See the `rail' example below.
 
 P-values for penalized parametric terms should be treated with caution. If you must have them, then use the option \code{freq=TRUE} in 
 \code{\link{anova.gam}} and \code{\link{summary.gam}}, which will tend to give reasonable results for random effects implemented this way, 
-but not for terms with a rank defficient penalty (or penalties with a wide eigen-spectrum). 
+but not for terms with a rank deficient penalty (or penalties with a wide eigen-spectrum). 
 }
 
 

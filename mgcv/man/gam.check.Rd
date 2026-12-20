@@ -4,7 +4,7 @@
 \description{ Takes a fitted \code{gam} object produced by \code{gam()} and produces some diagnostic information
 about the fitting procedure and results. The default is to produce 4 residual
 plots, some information about the convergence of the smoothness selection optimization, and to run 
-diagnostic tests of whether the basis dimension choises are adequate. Care should be taken in interpreting the results when applied to \code{gam} objects returned by \code{\link{gamm}}.
+diagnostic tests of whether the basis dimension choices are adequate. Care should be taken in interpreting the results when applied to \code{gam} objects returned by \code{\link{gamm}}.
 }
 \usage{
 gam.check(b, old.style=FALSE,
@@ -29,7 +29,7 @@ gam.check(b, old.style=FALSE,
 
 \details{ Checking a fitted \code{gam} is like checking a fitted \code{glm}, with two main differences. Firstly, 
 the basis dimensions used for smooth terms need to be checked, to ensure that they are not so small that they force 
-oversmoothing: the defaults are arbitrary. \code{\link{choose.k}} provides more detail, but the diagnostic tests described below and reported by this function may also help. Secondly, fitting may not always be as robust to violation of the distributional assumptions as would be the case for a regular GLM, so slightly more care may be needed here. In particular, the thoery of quasi-likelihood implies that if the mean variance relationship is OK for a GLM, then other departures from the assumed distribution are not problematic: GAMs can sometimes be more sensitive. For example, un-modelled overdispersion will typically lead to overfit, as the smoothness selection criterion tries to reduce the scale parameter to the one specified. Similarly, it is not clear how sensitive REML and ML smoothness selection will be to deviations from the assumed response dsistribution. For these reasons this routine uses an enhanced residual QQ plot.
+oversmoothing: the defaults are arbitrary. \code{\link{choose.k}} provides more detail, but the diagnostic tests described below and reported by this function may also help. Secondly, fitting may not always be as robust to violation of the distributional assumptions as would be the case for a regular GLM, so slightly more care may be needed here. In particular, the theory of quasi-likelihood implies that if the mean variance relationship is OK for a GLM, then other departures from the assumed distribution are not problematic: GAMs can sometimes be more sensitive. For example, un-modelled overdispersion will typically lead to overfit, as the smoothness selection criterion tries to reduce the scale parameter to the one specified. Similarly, it is not clear how sensitive REML and ML smoothness selection will be to deviations from the assumed response distribution. For these reasons this routine uses an enhanced residual QQ plot.
 
 
 This function plots 4 standard diagnostic plots,  some smoothing parameter estimation
@@ -45,7 +45,7 @@ based on differencing residuals that are near neighbours according to the (numer
  Doubling a suspect \code{k} and re-fitting is sensible: if the reported \code{edf} increases substantially then you may have been missing something in the first fit. Of course p-values can be low for  reasons other than a too low \code{k}. See \code{\link{choose.k}} for fuller discussion.
 
 The QQ plot produced is usually created by a call to \code{\link{qq.gam}}, and plots deviance residuals 
-against approximate theoretical quantilies of the deviance residual distribution, according to the fitted model. 
+against approximate theoretical quantiles of the deviance residual distribution, according to the fitted model. 
 If this looks odd then investigate further using \code{\link{qq.gam}}. Note that residuals for models fitted to binary data contain very little 
 information useful for model checking (it is necessary to find some way of aggregating them first), so the QQ plot is unlikely 
 to be useful in this case.
@@ -55,7 +55,7 @@ Take care when interpreting results from applying this function to a model fitte
 
 \references{
 
-N.H. Augustin, E-A Sauleaub, S.N. Wood (2012) On quantile quantile plots for generalized linear models.
+N.H. Augustin, E-A Sauleau, S.N. Wood (2012) On quantile quantile plots for generalized linear models.
 Computational Statistics & Data Analysis. 56(8), 2404-3409.
 
 Wood S.N. (2017) Generalized Additive Models: An Introduction with R (2nd edition). Chapman

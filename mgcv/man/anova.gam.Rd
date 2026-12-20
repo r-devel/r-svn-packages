@@ -28,7 +28,7 @@ p-values. See \code{\link{summary.gam}} for details.}
 }
 \details{ If more than one fitted model is provided than \code{anova.glm} is
 used, with the difference in model degrees of freedom being taken as the difference 
-in effective degress of freedom (when possible this is a smoothing parameter uncertainty corrected version).
+in effective degrees of freedom (when possible this is a smoothing parameter uncertainty corrected version).
 For extended and general families this is set so that a GLRT test is used.  The p-values resulting from the multi-model case are only approximate, 
 and must be used with care. The approximation is most accurate when the comparison 
 relates to unpenalized terms, or smoothers with a null space of dimension greater than zero.
@@ -51,7 +51,7 @@ In the single model case \code{print.anova.gam} is used as the printing method.
 By default the p-values for parametric model terms are also based on Wald tests using the Bayesian 
 covariance matrix for the coefficients. This is appropriate when there are "re" terms present, and is 
 otherwise rather similar to the results using the frequentist covariance matrix (\code{freq=TRUE}), since 
-the parametric terms themselves are usually unpenalized. Default P-values for parameteric terms that are 
+the parametric terms themselves are usually unpenalized. Default P-values for parametric terms that are 
 penalized using the \code{paraPen} argument will not be good.
 
 }

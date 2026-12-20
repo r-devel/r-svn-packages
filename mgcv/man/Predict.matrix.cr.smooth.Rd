@@ -35,7 +35,7 @@ evaluated. Exact requirements are as for \code{\link{smooth.construct}} and \cod
 }
 
 
-\value{ A matrix mapping the coeffients for the smooth term to its values at the supplied data values. 
+\value{ A matrix mapping the coefficients for the smooth term to its values at the supplied data values. 
 }
 
 \details{ 

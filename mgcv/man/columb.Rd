@@ -29,7 +29,7 @@ data(columb.polys)
 
 \details{The data frame \code{columb} relates to the districts whose boundaries are coded in \code{columb.polys}.
 \code{columb.polys[[i]]} is a 2 column matrix, containing the vertices of the polygons defining the boundary of the ith 
-district. \code{columb.polys[[2]]} has an artificial hole inserted to illustrate how holes in districts can be spefified. Different polygons defining the boundary of a district are separated by NA rows in \code{columb.polys[[1]]}, 
+district. \code{columb.polys[[2]]} has an artificial hole inserted to illustrate how holes in districts can be specified. Different polygons defining the boundary of a district are separated by NA rows in \code{columb.polys[[1]]}, 
 and a polygon enclosed within another is treated as a hole in that region (a hole should never come first). 
 \code{names(columb.polys)} matches \code{columb$district} (order unimportant).
 

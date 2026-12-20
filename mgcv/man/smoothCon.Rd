@@ -5,7 +5,7 @@
 %- Also NEED an `\alias' for EACH other topic documented here.
 \title{Prediction/Construction wrapper functions for GAM smooth terms}
 \description{ Wrapper functions for construction of and prediction from smooth
-terms in a GAM. The purpose of the wrappers is to allow user-transparant
+terms in a GAM. The purpose of the wrappers is to allow user-transparent
 re-parameterization of smooth terms, in order to allow identifiability
 constraints to be absorbed into the parameterization of each term, if required.
 The routine also handles `by' variables and construction of identifiability constraints automatically, 
@@ -40,7 +40,7 @@ should be constructed with another set of data provided in \code{dataX} --- \cod
 be the same for both. Facilitates smooth id's.}
 \item{null.space.penalty}{Should an extra penalty be added to the smooth which will penalize the 
 components of the smooth in the penalty null space: provides a way of penalizing terms out of the model altogether.}
-\item{apply.by}{set to \code{FALSE} to have basis setup exactly as in default case, but to return add an additional 
+\item{apply.by}{set to \code{FALSE} to have basis setup exactly as in default case, but to add an additional 
 matrix \code{X0} to the return object, containing the model matrix without the \code{by} variable, if a \code{by} 
 variable is present. Useful for \code{bam} discrete method setup.}
 \item{sparse.cons}{If \code{0} then default sum to zero constraints are used. If \code{-1} then sweep and 
@@ -65,7 +65,7 @@ usually the qr decomposition of the constraint matrix (returned by
 coefficient to set to zero, and if it is a negative number then this indicates that 
 the parameters are to sum to zero. 
 
-For \code{predictMat} a matrix which will map the parameters associated with
+For \code{PredictMat} a matrix which will map the parameters associated with
 the smooth to the vector of values of the smooth evaluated at the covariate
 values given in \code{object}. 
 }
@@ -115,7 +115,7 @@ sm <- smoothCon(s(times,k=10),data=mcycle,knots=NULL)[[1]]
 ## use it to fit a regression spline model...
 beta <- coef(lm(mcycle$accel~sm$X-1))
 with(mcycle,plot(times,accel)) ## plot data
-times <- seq(0,60,length=200)  ## creat prediction times
+times <- seq(0,60,length=200)  ## create prediction times
 ## Get matrix mapping beta to spline prediction at 'times'
 Xp <- PredictMat(sm,data.frame(times=times))
 lines(times,Xp\%*\%beta) ## add smooth to plot

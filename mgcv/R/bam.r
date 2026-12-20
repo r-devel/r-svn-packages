@@ -86,7 +86,7 @@ qr_up <- function(arg) {
     rownames(X) <- NULL
     if (is.null(arg$coef)) eta1 <- arg$eta[ind] else eta[ind] <- eta1 <- drop(X%*%arg$coef) + arg$offset[ind]
     mu <- arg$linkinv(eta1) 
-    y <- if (is.null(arg$family$subset)) arg$G$y[ind] else arg$family$subset(arg$G$y,ind) ## arg$G$model[[arg$response]] 
+    y <- if (is.null(arg$family[["subsety"]])) arg$G$y[ind] else arg$family$subsety(arg$G$y,ind) ## arg$G$model[[arg$response]] 
     weights <- arg$G$w[ind]
     if (efam) { ## extended family case
        dd <- dDeta(y,mu,weights,theta=arg$theta,arg$family,0)
@@ -448,7 +448,7 @@ bgam.fitd <- function (G, mf, gp ,scale , coef=NULL, etastart = NULL,
       warning("rho ignored with NCV"); rho <- 0
     }
     ## note that nei indices are zero based at this point...
-    nei$af <- nei$a; nei$maf <- nei$ma ## for use in cov matrix computation
+    cov.nei <- ncv.cov.nei(nei,nobs,TRUE) ## full neighbourhoods before sampling
     if (!is.null(nei$sample)) { ## only a sub-sample of points used in optimization NCV
       if (length(nei$sample)==1) nei$sample <- sample(length(nei$ma),nei$sample)
       m1 <- nei$ma[nei$sample] ## end of sampled block
@@ -624,7 +624,7 @@ bgam.fitd <- function (G, mf, gp ,scale , coef=NULL, etastart = NULL,
 	  if (!is.null(family$scale) && scale<0 && iter<100&&method!="NCV") {
 	    #scale <- exp(theta[family$n.theta+1])
 	    phi.fixed <- TRUE ## signal not to re-estimate this
-	    lsp0[n.sp+1] <- log.phi <- theta[family$n.theta+1] ## overwrite current scale estimate with better at iter=2
+	    lsp0[n.sp+1] <- log.phi <- theta[length(theta)] ## overwrite current scale estimate with better at iter=2
 	    Nstep[n.sp+1] <- 0 ## and don't use Newton step this time!
 	    theta <- theta[1:family$n.theta]
 	  }  
@@ -840,16 +840,17 @@ bgam.fitd <- function (G, mf, gp ,scale , coef=NULL, etastart = NULL,
   object$Vp <- PP * scale
   object$Ve <- pmmult(F,object$Vp,FALSE,FALSE,nt=npt[1]) ## F%*%object$Vp
 
-  if (method=="NCV"&& max(diff(nei$ma))>1 && max(diff(nei$md))==1 && length(nei$maf)==length(w)) { ## replace Vp with NCV estimate 
+  if (method=="NCV" && !is.null(cov.nei) && length(cov.nei$a)>nobs) { ## replace Vp with NCV estimate
     e <- if (additive) w*(y-object$fitted.values) else (z-eta)*w ## weighted residuals
-    if (length(prop$rsd)==length(e)) e <- prop$rsd ## can use cv resids directly
-    XVX <- XVXd(G$Xd,e,G$kd,G$ks,G$ts,G$dt,G$v,G$qc,nthreads=1,a=nei$af,ma=nei$maf)
+    ## The CV residuals follow the sampled fold order, even for a full sample.
+    if (length(prop$rsd)==nobs && !anyDuplicated(nei$d)) e[nei$d+1L] <- prop$rsd
+    XVX <- XVXd(G$Xd,e,G$kd,G$ks,G$ts,G$dt,G$v,G$qc,nthreads=1,a=cov.nei$a,ma=cov.nei$ma)
     ## debug check of XVX
     debug <- FALSE
     if (debug) {
       X <- Xbd(G$Xd,diag(1,nrow=nrow(XVX)),G$kd,G$ks,G$ts,G$dt,G$v,G$qc,drop=NULL,lt=NULL)
       Ve <- matrix(0,nobs,nobs)
-      j0 <- 1;af <- nei$af + 1; maf <- nei$maf + 1
+      j0 <- 1;af <- cov.nei$a + 1; maf <- cov.nei$ma + 1
       for (i in 1:nobs) {
         for (j in af[j0:maf[i]]) Ve[i,j] <- e[i]*e[j]
         j0 <- maf[i]+1
@@ -1173,7 +1174,7 @@ bgam.fit <- function (G, mf, chunk.size, gp ,scale ,gamma,method, coef=NULL,etas
 	    dev1 <- sum(dev.resids(G$y,linkinv(eta),G$w,theta0)) ## depends on theta, which will have changed
           } else { dev1 <- dev }
           if (method=="fREML") {
-	    pcoef <- fit$beta
+	    pcoef <- Sl.repara(fit$rp,fit$beta,inverse=TRUE) ## undo fast.REML.fit's re-parameterization
             Sb0 <- Sl.Sb(um$Sl,rho=log(object$full.sp),pcoef0)
 	    Sb <- Sl.Sb(um$Sl,rho=log(object$full.sp),pcoef)
           } else {
@@ -1202,7 +1203,7 @@ bgam.fit <- function (G, mf, chunk.size, gp ,scale ,gamma,method, coef=NULL,etas
       if (iter>1) { ## store coef and eta for divergence checking
         coef0 <- coef
 	if (efam) theta0 <- theta ## theta used for determining step
-	pcoef0 <- if (method=="fREML") fit$beta else coef
+	pcoef0 <- if (method=="fREML") Sl.repara(fit$rp,fit$beta,inverse=TRUE) else coef
 	eta0 <- eta
 	dev0 <- dev
       }
@@ -1216,8 +1217,8 @@ bgam.fit <- function (G, mf, chunk.size, gp ,scale ,gamma,method, coef=NULL,etas
         }
         #if (!is.null(family$scale) && scale1<0) {
 	if (!is.null(family$scale) && scale<0 && iter<100) {
-	   object$scale <- exp(theta[family$n.theta+1]) ## overwrite current scale estimate with better at iter=2
-	   phi.fixed <- TRUE;log.phi <- theta[family$n.theta+1] ## ensure fast.REML actually uses this
+	   object$scale <- exp(theta[length(theta)]) ## overwrite current scale estimate with better at iter=2
+	   phi.fixed <- TRUE;log.phi <- theta[length(theta)] ## ensure fast.REML actually uses this
 	   theta <- theta[1:family$n.theta]
 	}  
         family$putTheta(theta)
@@ -2224,7 +2225,8 @@ bam <- function(formula,family=gaussian(),data=list(),weights=NULL,subset=NULL,n
             stop("family not recognized")
     family <- fix.family(fix.family.ls(family)) ## apply any general family patches (e.g. gaussian log link initialization)  
     if (family$family=="gaussian"&&family$link=="identity") am <- TRUE else am <- FALSE
-    if (scale==0) { if (family$family %in% c("poisson","binomial")) scale <- 1 else scale <- -1} 
+    if (scale==0) { if (family$family %in% c("poisson","binomial")||
+                    (inherits(family,"extended.family")&&is.null(family[["scale"]]))) scale <- 1 else scale <- -1} 
     if (!method%in%c("fREML","GACV.Cp","GCV.Cp","REML",
                     "ML","P-REML","P-ML","NCV")) stop("un-supported smoothness selection method")
     if (is.logical(discrete)) {
@@ -2486,7 +2488,8 @@ bam <- function(formula,family=gaussian(),data=list(),weights=NULL,subset=NULL,n
         ## potentially each smoother model matrix can be made up of a sequence
 	## of row-tensor products, nead to loop over such sub blocks...
         nsub <- if (!is.null(G$smooth[[i]]$ts)) length(G$smooth[[i]]$ts) else 1
-	lp0 <- G$smooth[[i]]$first.para -1  ## offset for start of coeffs for this sub block 
+	lp0 <- G$smooth[[i]]$first.para - 1 + length(drop) ## offset for start of coeffs for this sub block
+        ## (in the coefficient vector before the deletions in 'drop') 
  	for (sb in 1:nsub) { ## loop over sub-blocks
 	  np <- 1 ## compute number of sub-block coeffs 
           ts[kb] <- k;names(ts)[kb] <- G$smooth[[i]]$label
@@ -2662,6 +2665,7 @@ bam <- function(formula,family=gaussian(),data=list(),weights=NULL,subset=NULL,n
     environment(G$formula) <- .BaseNamespaceEnv
 
   } else { ## G supplied
+    family <- G$family
     if (scale<=0) scale <- G$scale
     efam <- G$efam
     mf <- G$mf; G$mf <- NULL
@@ -2740,7 +2744,7 @@ bam <- function(formula,family=gaussian(),data=list(),weights=NULL,subset=NULL,n
 
   if (control$trace) cat("Fit complete. Finishing gam object.\n")
 
-  if (scale < 0) { object$scale.estimated <- TRUE;object$scale <- object$scale.est} else {
+  if (scale < 0) { object$scale.estimated <- TRUE;object$scale <- object$sig2} else {
     object$scale.estimated <- FALSE; object$scale <- scale
   }
 
@@ -2804,11 +2808,18 @@ bam <- function(formula,family=gaussian(),data=list(),weights=NULL,subset=NULL,n
 
   if (is.null(object$fitted.values)) object$fitted.values <- family$linkinv(object$linear.predictors)
    
-  object$residuals <- if (is.null(family$residuals)) sqrt(family$dev.resids(object$y,object$fitted.values,object$prior.weights)) * 
+  rsd <- if (is.null(family$residuals)) sqrt(family$dev.resids(object$y,object$fitted.values,object$prior.weights)) *
                       sign(object$y-object$fitted.values) else residuals(object)
-  if (rho!=0) object$std.rsd <- AR.resid(object$residuals,rho,object$model$"(AR.start)")
+  if (rho!=0) object$std.rsd <- AR.resid(rsd,rho,object$model$"(AR.start)")
 
-  if (!efam || is.null(object$deviance)) object$deviance <- sum(object$residuals^2)
+  if (!efam || is.null(object$deviance)) object$deviance <- sum(rsd^2)
+  ## working residuals, as gam() stores for residuals(b,"working") and partial residual plots
+  object$residuals <- if (efam) {
+    dd <- dDeta(object$y,object$fitted.values,object$prior.weights,family$getTheta(),family,0)
+    wr <- -dd$Deta.Deta2
+    wr[!is.finite(wr)] <- NA
+    wr
+  } else (object$y-object$fitted.values)/family$mu.eta(object$linear.predictors)
   ## 'dev' is used in family$aic to estimate scale. That's standard and fine for Gaussian data, but
   ## can lead to badly biased estimates for e.g. low count data with the Tweedie (see Fletcher Biometrika paper)
   ## So set dev to give object $sig2 estimate when divided by sum(prior.weights)... 

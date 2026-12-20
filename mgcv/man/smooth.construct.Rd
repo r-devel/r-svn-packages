@@ -110,11 +110,11 @@ the specification object already contains a zero row matrix, and leave this unch
 no constraint should be produced). }
 
 \item{Cp}{An optional matrix supplying alternative identifiability constraints for use when predicting. By default the 
-fitting constrants are used. This option is useful when some sort of simple sparse constraint is required for fitting, but the 
+fitting constraints are used. This option is useful when some sort of simple sparse constraint is required for fitting, but the 
 usual sum-to-zero constraint is required for prediction so that, e.g. the CIs for model components are as narrow as possible. }
 
 \item{no.rescale}{if this is non-NULL then the penalty coefficient matrix of the smooth will not be 
-rescaled for enhaced numerical stability (rescaling is the default, because \code{\link{gamm}} requires it). 
+rescaled for enhanced numerical stability (rescaling is the default, because \code{\link{gamm}} requires it). 
 Turning off rescaling is useful if the values of the smoothing parameters should be interpretable in a model, 
 for example because they are inverse variance components.  }
 

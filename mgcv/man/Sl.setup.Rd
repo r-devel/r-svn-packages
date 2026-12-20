@@ -16,22 +16,22 @@ of multiple penalties into singletons, but before reparameterization)}
 }
 \value{
 A list with an element for each block. 
-        For block, b, \code{Sl[[b]]} is a list with the following elements \itemize{
-         \item{\code{repara}: should re-parameterization be applied to model matrix, etc?
+        For block, b, \code{Sl[[b]]} is a list with the following elements \describe{
+         \item{\code{repara}}{should re-parameterization be applied to model matrix, etc?
                                Usually \code{FALSE} if non-linear in coefficients.}
-         \item{\code{start, stop}: such that \code{start:stop} are the indexes of the parameters of this block.}
-         \item{\code{S}: a list of penalty matrices for the block (\code{dim = stop-start+1})
+         \item{\code{start, stop}}{such that \code{start:stop} are the indexes of the parameters of this block.}
+         \item{\code{S}}{a list of penalty matrices for the block (\code{dim = stop-start+1})
                          If \code{length(S)==1} then this will be an identity penalty.
                          Otherwise it is a multiple penalty, and an \code{rS} list of square
                          root penalty matrices will be added. \code{S} (if \code{repara==TRUE}) and \code{rS} (always)
                          will be projected into range space of total penalty matrix.}
-         \item{\code{rS}: square root of penalty matrices if multiple penalties are used.}
-         \item{\code{D}: a reparameterization matrix for the block. Applies to cols/params in \code{start:stop}.
+         \item{\code{rS}}{square root of penalty matrices if multiple penalties are used.}
+         \item{\code{D}}{a reparameterization matrix for the block. Applies to cols/params in \code{start:stop}.
                          If numeric then \code{X[,start:stop]\%*\%diag(D)} is re-parametrization of \code{X[,start:stop]},
                          and \code{b.orig = D*b.repara} (where \code{b.orig} is the original parameter vector).
                          If matrix then \code{X[,start:stop]\%*\%D} is re-parametrization of \code{X[,start:stop]},
                          and \code{b.orig = D\%*\%b.repara} (where \code{b.orig} is the original parameter vector).}
-         \item{\code{S0}: original penalties if requested.}
+         \item{\code{S0}}{original penalties if requested.}
 	 }
 }
 \description{

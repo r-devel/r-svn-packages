@@ -31,7 +31,7 @@ for quantities derived from the model (e.g. derivatives of smooths), and for loo
  
 \item{type}{ When this has the value \code{"link"} (default) the linear predictor (possibly with
 associated standard errors) is returned. When \code{type="terms"} each component of the 
-linear predictor is returned seperately (possibly with standard errors): this includes 
+linear predictor is returned separately (possibly with standard errors): this includes 
 parametric model components, followed by each smooth component, but excludes
 any offset and any intercept. \code{type="iterms"} is the same, except that any standard errors 
 returned for smooth components will include the uncertainty about the intercept/overall mean.  When 
@@ -78,14 +78,14 @@ determined from \code{object$na.action}.}
 matrix is used, when available, otherwise the covariance matrix conditional on the estimated 
 smoothing parameters is used. }
 
-\item{iterms.type}{if \code{type="iterms"} then standard errors can either include the uncertainty in the overall mean (default, withfixed and random effects included) or the uncertainty in the mean of the non-smooth fixed effects only (\code{iterms.type=2}).}
+\item{iterms.type}{if \code{type="iterms"} then standard errors can either include the uncertainty in the overall mean (default, with fixed and random effects included) or the uncertainty in the mean of the non-smooth fixed effects only (\code{iterms.type=2}).}
 
 \item{...}{ other arguments.}
 
 }
 
 \value{ If \code{type=="lpmatrix"} then a matrix is returned which will
-  give a vector of linear predictor values (minus any offest) at the supplied covariate
+  give a vector of linear predictor values (minus any offset) at the supplied covariate
   values, when applied to the model coefficient vector. 
 Otherwise, if \code{se.fit} is \code{TRUE} then a 2 item list is returned with items (both arrays) \code{fit}
 and \code{se.fit} containing predictions and associated standard error estimates, otherwise an 
@@ -104,7 +104,7 @@ then all variables must be supplied.
 Bayesian posterior covariance matrix of the parameters \code{Vp} in the fitted
 gam object.
 
-When predicting from models with \code{\link{linear.functional.terms}} then there are two possibilities. If the summation convention is to be used in prediction, as it was in fitting, then \code{newdata} should be a list, with named matrix arguments corresponding to any variables that were matrices in fitting. Alternatively one might choose to simply evaluate the constitutent smooths at particular values in which case arguments that were matrices can be replaced by vectors (and \code{newdata} can be a dataframe). See \code{\link{linear.functional.terms}} for example code.
+When predicting from models with \code{\link{linear.functional.terms}} then there are two possibilities. If the summation convention is to be used in prediction, as it was in fitting, then \code{newdata} should be a list, with named matrix arguments corresponding to any variables that were matrices in fitting. Alternatively one might choose to simply evaluate the constituent smooths at particular values in which case arguments that were matrices can be replaced by vectors (and \code{newdata} can be a dataframe). See \code{\link{linear.functional.terms}} for example code.
 
 To facilitate plotting with \code{\link{termplot}}, if \code{object} possesses
 an attribute \code{"para.only"} and \code{type=="terms"} then only parametric
@@ -215,7 +215,7 @@ res <- colSums(log(abs(Xp \%*\% t(br))))
 
 
 ##################################################################
-## The following shows how to use use an "lpmatrix" as a lookup 
+## The following shows how to use an "lpmatrix" as a lookup 
 ## table for approximate prediction. The idea is to create 
 ## approximate prediction matrix rows by appropriate linear 
 ## interpolation of an existing prediction matrix. The additivity 
@@ -253,11 +253,11 @@ f <- function(x) 0.2 * x^11 * (10 * (1 - x))^6 + 10 *
             (10 * x)^3 * (1 - x)^10
 set.seed(6);n <- 100;x <- sort(runif(n))
 Ey <- exp(f(x)/4);scale <- .5
-y <- rgamma(n,shape=1/scale,scale=Ey*scale) ## sim gamma dataexit
+y <- rgamma(n,shape=1/scale,scale=Ey*scale) ## sim gamma data
 b <- gam(y~s(x,k=20),family=Gamma(link=log),method="REML")
 Xp <- predict(b,type="lpmatrix")
 br <- rmvn(10000,coef(b),vcov(b)) ## 1000 replicate param. vectors
-fr <- Xp %*% t(br) ## replicate mean curve estimates
+fr <- Xp \%*\% t(br) ## replicate mean curve estimates
 yr <- apply(fr,2,function(x) rgamma(length(x),shape=1/b$scale,
             scale=exp(x)*b$scale)) ## replicate data 
 pi <- apply(yr,1,quantile,probs=c(.1,.9),type=9) ## 80% PI

@@ -1555,7 +1555,7 @@ double *R,double *Q, int *nind,double *sp,double *rS,int *rSncol,int *q,int *n,
 
   double *RU1,*tau,*work,*Ri,*Qb=NULL,*K,*P,*IQ,*IQQ,*Vt,*XU1=NULL,
          *d,*p0,*p1,*p2,*p3,ldetXWXS,ldetI2D=0.0;
-  int ScS,bt,ct,qM,*pivot,i,j,k,left,tp,n_drop=0,*drop,False=0; 
+  int ScS,bt,ct,qM,*pivot,i,j,k,left,tp,n_drop=0,*drop,False=0,True=1; 
 
   drop = (int *)CALLOC((size_t)*Ms,sizeof(int));
   for (i=0;i < *q;i++) if (nulli[i]>0.0) { drop[n_drop] = i;n_drop++; }
@@ -1589,6 +1589,7 @@ double *R,double *Q, int *nind,double *sp,double *rS,int *rSncol,int *q,int *n,
     XU1 = (double *)CALLOC((size_t) *n * *q,sizeof(double));
     for (p1=XU1,p2=X,p3=X + *n * *q;p2 < p3;p1++,p2++) *p1 = *p2;
     drop_cols(XU1,*n,*q,drop,n_drop); /* drop the null space columns from X */ 
+    pivoter(XU1,n,&qM,pivot,&True,&False); /* match the column order of RU1's pivoted QR */
   }
   FREE(tau);
 
@@ -1786,6 +1787,7 @@ void gdiPK(double *work,double *X,double *E,double *Es,double *rS,double *U1,dou
       for (i=0;i< *Enrow;i++) R[i + rr + nr * j] = E[i + *Enrow * j];
   }
    
+  for (i=0;i<*rank;i++) pivot1[i] = 0; /* allow all columns to be pivoted */
   mgcv_qr(R,&nr,rank,pivot1,tau1); /* The final QR decomposition */ 
   
   i=1;pivoter(nulli,rank,&i,pivot1,&False,&False); /* pivoting the rows of nulli */

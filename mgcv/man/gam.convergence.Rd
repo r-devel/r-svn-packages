@@ -50,7 +50,7 @@ reducing the flexibility of the model by reducing the basis dimensions
 \code{k} in the specification of \code{s} and \code{te} model terms: this
 obviously changes the model being fitted somewhat.
 
-Usually, a major contributer to fitting difficulties is that the
+Usually, a major contributor to fitting difficulties is that the
 model is a very poor description of the data.  
  
 Please report convergence problems, especially if you there is no obvious pathology in the data/model that

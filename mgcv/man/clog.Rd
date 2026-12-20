@@ -51,7 +51,7 @@ Journal of the American Statistical Association 111, 1548-1575
 library(mgcv)
 
 #######################################################
-## AFT model example for colon cancer survivial data...
+## AFT model example for colon cancer survival data...
 #######################################################
 
 library(survival) ## for data

@@ -44,7 +44,7 @@ with a third order difference penalty (0th order is a ridge penalty) on the coef
 The default basis dimension, \code{k}, is the larger of 10 and \code{m[1]+1} for a \code{"ps"} terms and the larger of 10 and \code{m[1]} for a \code{"cp"} term. \code{m[1]+1} and \code{m[1]} are the lower limits on basis dimension for the two types. 
 
 If knots are supplied, then the number of knots should be one more than the basis dimension 
-(i.e. \code{k+1}) for a \code{"cp"}smooth. For the \code{"ps"} basis the number of supplied knots should be \code{k + m[1] + 2}, and the range of the middle \code{k-m[1]} knots should include all the covariate values. See example.
+(i.e. \code{k+1}) for a \code{"cp"} smooth. For the \code{"ps"} basis the number of supplied knots should be \code{k + m[1] + 2}, and the range of the middle \code{k-m[1]} knots should include all the covariate values. See example.
 
 Alternatively, for both types of smooth, 2 knots can be supplied, denoting the 
 lower and upper limits between which the spline can be evaluated (Don't make this range too wide, however, or you 
@@ -102,15 +102,15 @@ Pya, N., and Wood, S.N. (2015). Shape constrained additive models. Statistics an
   plot(bk,select=1,shade=TRUE);lines(x,f-mean(f),col=2)
   plot(bk,select=2,shade=TRUE);lines(z,0*z,col=2)
   
-## Example using montonic constraints via the SCOP-spline
-## construction, and of computng derivatives...
+## Example using monotonic constraints via the SCOP-spline
+## construction, and of computing derivatives...
   x <- seq(0,1,length=100); dat <- data.frame(x)
   sspec <- s(x,bs="ps")
   sspec$mono <- 1
   sm <- smoothCon(sspec,dat)[[1]]
   sm$deriv <- 1
   Xd <- PredictMat(sm,dat)
-## generate random coeffients in the unconstrainted 
+## generate random coefficients in the unconstrained 
 ## parameterization...
   b <- runif(10)*3-2.5
 ## exponentiate those parameters indicated by sm$g.index 

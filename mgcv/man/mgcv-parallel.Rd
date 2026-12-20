@@ -1,6 +1,6 @@
 \name{mgcv.parallel}
 \alias{mgcv.parallel}
-\title{Parallel computation in mgcv.
+\title{Parallel computation in mgcv
 }
 \description{
 

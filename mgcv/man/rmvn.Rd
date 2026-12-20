@@ -4,7 +4,7 @@
 \alias{r.mvt}
 \alias{d.mvt}
 %- Also NEED an `\alias' for EACH other topic documented here.
-\title{Generate from or evaluate multivariate normal or t densities.}
+\title{Generate from or evaluate multivariate normal or t densities}
 \description{ Generates multivariate normal or t random deviates, and evaluates the corresponding log densities.
 }
 

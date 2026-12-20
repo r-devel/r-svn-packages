@@ -53,12 +53,12 @@ are penalized to the zero function and thereby `selected out' of the model. Ther
 two approaches.
 
 The first approach is to modify the smoothing penalty with an additional shrinkage term. 
-Smooth classes\code{cs.smooth} and \code{tprs.smooth} (specified by \code{"cs"} and
+Smooth classes \code{cs.smooth} and \code{tprs.smooth} (specified by \code{"cs"} and
 \code{"ts"} respectively) have smoothness penalties which include a small
 shrinkage component, so that for large enough smoothing parameters the smooth 
 becomes identically zero. This allows automatic smoothing parameter selection
 methods to effectively remove the term from the model altogether. The
-shrinkage component of the penalty is set at a level that usually makes negligable
+shrinkage component of the penalty is set at a level that usually makes negligible
 contribution to the penalization of the model, only becoming effective when
 the term is effectively `completely smooth' according to the conventional penalty.
 
@@ -69,10 +69,10 @@ for a term tend to infinity, the term will be selected out of the model. This la
 is more expensive computationally, but has the advantage that it can be applied automatically 
 to any smooth term. The \code{select} argument to \code{\link{gam}} turns on this method.
 
-In fact, as implemented, both approaches operate by eigen-decomposiong the original penalty matrix. 
+In fact, as implemented, both approaches operate by eigen-decomposing the original penalty matrix. 
 A new penalty is created on the null space: it is the matrix with the same eigenvectors as the
-original penalty, but with the originally postive egienvalues set to zero, and the originally 
-zero eigenvalues set to something positive. The first approach just addes a multiple of this 
+original penalty, but with the originally positive eigenvalues set to zero, and the originally 
+zero eigenvalues set to something positive. The first approach just adds a multiple of this 
 penalty to the original penalty, where the multiple is chosen so that the new penalty can not 
 dominate the original. The second approach treats the new penalty as an extra penalty, with its 
 own smoothing parameter. 

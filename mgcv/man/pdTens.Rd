@@ -47,7 +47,7 @@ This appears to be the minimum set of functions required to implement a new \cod
 Note that while the \code{pdFactor} and \code{pdMatrix} functions return the inverse of the scaled random 
 effect covariance matrix or its factor, the \code{pdConstruct} function is
 sometimes initialised with estimates of the scaled covariance matrix, and
-sometimes intialized with its inverse. 
+sometimes initialized with its inverse. 
 
 }
 \value{ A class \code{pdTens} object, or its coefficients or the matrix it

@@ -12,7 +12,7 @@ gaulss(link=list("identity","logb"),b=0.01)
 }
 \arguments{
 \item{link}{two item list specifying the link for the mean and the standard deviation. See details.}
-\item{b}{The minumum standard deviation, for the \code{"logb"} link.}
+\item{b}{The minimum standard deviation, for the \code{"logb"} link.}
 }
 \value{
  An object inheriting from class \code{general.family}.

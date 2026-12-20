@@ -78,7 +78,7 @@ included in \code{formula} (this used to conform to the behaviour of
 
 \item{method}{The smoothing parameter estimation method. \code{"GCV.Cp"} to use GCV for unknown scale parameter and
 Mallows' Cp/UBRE/AIC for known scale. \code{"GACV.Cp"} is equivalent, but using GACV in place of GCV. \code{"NCV"}
-for neighbourhood cross-validation using the neighbourhood structure speficied by \code{nei} (\code{"QNCV"} for numerically more ribust version).  \code{"REML"} 
+for neighbourhood cross-validation using the neighbourhood structure specified by \code{nei} (\code{"QNCV"} for numerically more robust version).  \code{"REML"} 
 for REML estimation, including of unknown scale, \code{"P-REML"} for REML estimation, but using a Pearson estimate 
 of the scale. \code{"ML"} and \code{"P-ML"} are similar, but using maximum likelihood in place of REML. Beyond the 
 exponential family \code{"REML"} is the default, and the only other options are \code{"ML"}, \code{"NCV"} or \code{"QNCV"}.}
@@ -144,7 +144,7 @@ then this must contain two elements: \code{sp} should be an array of
 initialization values for all smoothing parameters (there must be a value for
 all smoothing parameters, whether fixed or to be estimated, but those for
 fixed s.p.s are not used); \code{scale} is the typical scale of the GCV/UBRE function,
-for passing to the outer optimizer, or the the initial value of the scale parameter, if this is to
+for passing to the outer optimizer, or the initial value of the scale parameter, if this is to
 be estimated by RE/ML.}
 
 \item{drop.unused.levels}{by default unused levels are dropped from factors before fitting. For some smooths 
@@ -398,7 +398,7 @@ summary(b)
 plot(b,pages=1,residuals=TRUE)  ## show partial residuals
 plot(b,pages=1,seWithMean=TRUE) ## `with intercept' CIs
 
-## plot derivaives of smooths w.r.t. covariates - the
+## plot derivatives of smooths w.r.t. covariates - the
 ## direct analogue of linear model regression coefficients
 ## - also selecting a more colourful plotting scheme...
 plot(b,pages=1,scale=0,deriv=TRUE,scheme=2)

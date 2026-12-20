@@ -66,7 +66,7 @@ If they are not supplied then the knots  of the spline are placed evenly
 
 The shrinkage version of the smooth, eigen-decomposes the wiggliness penalty matrix, and sets its 2 zero eigenvalues to small 
 multiples of the smallest strictly positive eigenvalue. The penalty is then set to the matrix with eigenvectors corresponding 
-to those of the original penalty, but eigenvalues set to the peturbed versions. This penalty matrix has full rank and shrinks 
+to those of the original penalty, but eigenvalues set to the perturbed versions. This penalty matrix has full rank and shrinks 
 the curve to zero at high enough smoothing parameters.
 
 Note that the cyclic smoother will wrap at the smallest and largest covariate values, unless knots are supplied. If only two 

@@ -1,7 +1,7 @@
 \name{magic.post.proc}
 \alias{magic.post.proc}
 %- Also NEED an `\alias' for EACH other topic documented here.
-\title{Auxilliary information from magic fit}
+\title{Auxiliary information from magic fit}
 \description{Obtains Bayesian parameter covariance matrix, frequentist
 parameter estimator covariance matrix, estimated degrees of 
 freedom for each parameter and leading diagonal of influence/hat matrix, 

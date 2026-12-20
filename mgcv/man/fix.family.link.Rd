@@ -43,7 +43,7 @@ If the family already has functions \code{dvar}, \code{d2var}, \code{d3var}, \co
 return the family unmodified: this allows non-standard links
 to be used with \code{\link{gam}} when using outer iteration (performance
 iteration operates with unmodified families). Note that if you only need Fisher scoring then 
-\code{d4link} and \code{d3var} can be dummy, as they are ignored. Similalry \code{ls} is only needed for 
+\code{d4link} and \code{d3var} can be dummy, as they are ignored. Similarly \code{ls} is only needed for 
 RE/ML.
 
 The \code{dvar} function is a function of a mean vector, \code{mu}, and returns

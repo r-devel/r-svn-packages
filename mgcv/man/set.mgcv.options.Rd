@@ -19,7 +19,7 @@ ti.mc=NULL,gam.method=NULL,gam.optimizer=NULL,bam.discrete=NULL,plot.scheme=NULL
 \item{ti.mc}{default \code{mc} argument for \code{\link{te}}.}
 \item{gam.method}{default \code{method} argument for \code{\link{gam}}.}
 \item{gam.optimizer}{default \code{optimizer} argument for \code{\link{gam}}.}
-\item{bam.discrete}{default \code{dscrete} argument for \code{\link{bam}}.}
+\item{bam.discrete}{default \code{discrete} argument for \code{\link{bam}}.}
 \item{plot.scheme}{default plot \code{scheme} for \code{\link{plot.gam}}.}
 }
 
@@ -27,7 +27,7 @@ ti.mc=NULL,gam.method=NULL,gam.optimizer=NULL,bam.discrete=NULL,plot.scheme=NULL
 Value returned by \code{\link{options}}.
 }
 
-\details{Some \code{mgcv} defaults can usefully be reset: for example the \code{gam} default method is GCV for back-compatibulity and REML is usually better. This routine facilitiates this. 
+\details{Some \code{mgcv} defaults can usefully be reset: for example the \code{gam} default method is GCV for back-compatibility and REML is usually better. This routine facilitates this. 
 }
 
 %- maybe also `usage' for other objects documented here.

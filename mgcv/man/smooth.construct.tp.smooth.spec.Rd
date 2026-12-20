@@ -59,7 +59,7 @@ penalty null space (see details).
 \value{ An object of class \code{"tprs.smooth"} or \code{"ts.smooth"}. In addition to the usual elements of a 
 smooth class documented under \code{\link{smooth.construct}}, this object will contain:
 \item{shift}{A record of the shift applied to each covariate in order to center it around zero and 
-avoid any co-linearity problems that might otehrwise occur in the penalty null space basis of the term. }
+avoid any co-linearity problems that might otherwise occur in the penalty null space basis of the term. }
 \item{Xu}{A matrix of the unique covariate combinations for this smooth (the basis is constructed by first stripping 
 out duplicate locations).}
 \item{UZ}{The matrix mapping the t.p.r.s. parameters back to the parameters of a full thin plate spline.}
@@ -70,7 +70,7 @@ wiggliness penalty for this term.}
 \details{ The default basis dimension for this class is \code{k=M+k.def} where \code{M} is the null space dimension 
 (dimension of unpenalized function space) and \code{k.def} is 8 for dimension 1, 27 for dimension 2 and 100 for higher dimensions. 
 This is essentially arbitrary, and should be checked, but as with all penalized regression smoothers, results are statistically 
-insensitive to the exact choise, provided it is not so small that it forces oversmoothing (the smoother's 
+insensitive to the exact choice, provided it is not so small that it forces oversmoothing (the smoother's 
 degrees of freedom are controlled primarily by its smoothing parameter).
 
 The default is to set \code{m} (the order of derivative in the thin plate spline penalty) to the smallest value satisfying \code{2m > d+1} where \code{d} if the number of covariates of the term: this yields `visually smooth' functions. In any case \code{2m>d} must be satisfied. 
@@ -103,7 +103,7 @@ faster, but gives poorer results (and the user must be quite careful in choosing
 
 The shrinkage version of the smooth, eigen-decomposes the wiggliness penalty matrix, and sets its zero eigenvalues to small 
 multiples of the smallest strictly positive eigenvalue. The penalty is then set to the matrix with eigenvectors corresponding 
-to those of the original penalty, but eigenvalues set to the peturbed versions. This penalty matrix has full rank and shrinks 
+to those of the original penalty, but eigenvalues set to the perturbed versions. This penalty matrix has full rank and shrinks 
 the curve to zero at high enough smoothing parameters.
 
 }
@@ -121,7 +121,7 @@ x <- runif(n); y <- x + x^2*.2 + rnorm(n) *.1
 ## is smooth significantly different from straight line?
 summary(gam(y~s(x,m=c(2,0))+x,method="REML")) ## not quite
 
-## is smooth significatly different from zero?
+## is smooth significantly different from zero?
 summary(gam(y~s(x),method="REML")) ## yes!
 
 ## Fool bam(...,discrete=TRUE) into (strange) nested

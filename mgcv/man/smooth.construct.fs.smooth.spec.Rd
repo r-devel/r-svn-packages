@@ -40,12 +40,12 @@ space component: for this reason they are not centred (no sum-to-zero constraint
 The class is particularly useful for use with \code{\link{gamm}}, where estimation efficiently exploits 
 the nesting of the smooth within the factor. Note however that: i) \code{gamm} only allows one conditioning 
 factor for smooths, so \code{s(x)+s(z,fac,bs="fs")+s(v,fac,bs="fs")} is OK, but \code{s(x)+s(z,fac1,bs="fs")+s(v,fac2,bs="fs")}
-is not; ii) all aditional random effects and correlation structures will be treated as nested within the factor
+is not; ii) all additional random effects and correlation structures will be treated as nested within the factor
 of the smooth factor interaction. To facilitate this the constructor is called from \code{\link{gamm}} with an attribute
 \code{"gamm"} attached to the smooth specification object. The result differs from that resulting from the case where this is
 not done. 
 
-Note that \code{gamm4} from the {\code{gamm4}} package suffers from none of the restrictions that apply to \code{gamm}, and
+Note that \code{gamm4} from the \code{gamm4} package suffers from none of the restrictions that apply to \code{gamm}, and
 \code{"fs"} terms can be used without side-effects. Constructor is still called with a smooth specification object having a
 \code{"gamm"} attribute.
 

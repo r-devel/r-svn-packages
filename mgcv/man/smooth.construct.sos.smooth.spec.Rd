@@ -73,7 +73,7 @@ Wahba, G. (1981) Spline interpolation and smoothing on the sphere. SIAM J. Sci. 
 
 Wahba, G. (1982) Erratum. SIAM J. Sci. Stat. Comput. 3(3):385-386.
 
-Wendelberger, J. (1981) PhD Thesis, University of Winsconsin.
+Wendelberger, J. (1981) PhD Thesis, University of Wisconsin.
 
 Wood, S.N. (2003) Thin plate regression splines. J.R.Statist.Soc.B 65(1):95-114
 }

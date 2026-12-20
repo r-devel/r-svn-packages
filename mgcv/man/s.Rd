@@ -57,8 +57,8 @@ if covariates are matrices: in this case implements linear functional of a smoot
 
 \item{id}{A label or integer identifying this term in order to link its smoothing
           parameters to others of the same type. If two or more terms have the same 
-          \code{id} then they will have the same smoothing paramsters, and, by default,
-          the same bases (first occurance defines basis type, but data from all terms 
+          \code{id} then they will have the same smoothing parameters, and, by default,
+          the same bases (first occurrence defines basis type, but data from all terms 
           used in basis construction). An \code{id} with a factor \code{by} variable causes the smooths
           at each factor level to have the same smoothing parameter.} 
 

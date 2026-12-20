@@ -22,6 +22,48 @@ present, and reparameterization needs checking (also for bam).
 	discretizaton to that used in fitting when predicting
 
 1.9-6
+  
+* Large number of small documentation fixes (thanks codex!)
+
+* Fixes to bam coefficient indexing after tensor product side constraints,
+  and constraint handling for nested smooths. Thanks to Alexey Ivanov for
+  this and the next 9 issues (from the port to PurePyMGCV).
+
+* Fixes to scale estimation in bam with fixed Tweedie powers, the stored
+  scale value, and inference for extended families with known scale.
+
+* Fix to bam fREML step control for smooths with multiple penalties:
+  penalties are now evaluated in the correct parameterization.
+
+* Further bam fixes to working residuals, reuse of prefit objects and
+  response subsetting on cluster workers.
+
+* Fixes to cnorm and bcg parameter initialization, and to Box-Cox
+  transformation endpoint handling and indexing.
+
+* AIC, logLik and likelihood ratio tests corrected for cnorm, bcg and
+  clog.
+
+* Numerical stability fix to log1pexp used by clog, preventing spurious
+  large deviances and fitting failures.
+
+* Fixes to prior and Fisher weights in cpois. Zero counts now contribute
+  correctly to Fisher weights, avoiding bam convergence failures and
+  correcting effective degrees of freedom and covariance estimates.
+
+* Fix to ML score derivatives when working weights are zero, and reset
+  pivoting before the final QR decomposition in gdiPK.
+
+* nat.param gains type 4, used by fs smooths to fix the orientation of
+  separately penalized null space directions. Avoids dependence of the
+  model on arbitrary eigenvector rotations; existing fs fits can change.
+
+* Fix to t2 constraint handling in bam to ensure a consistent basis for
+  model setup, fitting and prediction. Thanks Gavin Simpson
+
+* Fix to NCV covariance estimation in gam and bam when neighbourhoods are
+  supplied in a different order from the observations, or bam uses a
+  reordered sample of all neighbourhoods. Thanks Gavin Simpson
 
 * Some further missing drop=FALSE failures fixed, thanks to Gavin Simpson 
 

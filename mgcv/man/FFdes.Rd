@@ -3,7 +3,7 @@
 %- Also NEED an `\alias' for EACH other topic documented here.
 \title{Level 5 fractional factorial designs}
 \description{Computes level 5 fractional factorial designs for up to 120 factors
-using the agorithm of Sanchez and Sanchez (2005), and optionally central composite designs.
+using the algorithm of Sanchez and Sanchez (2005), and optionally central composite designs.
 }
 \usage{
 FFdes(size=5,ccd=FALSE)

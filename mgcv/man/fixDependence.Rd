@@ -27,7 +27,7 @@ Wood (2017, section 5.6.3) for details.
 
 }
 \value{ A vector of the columns of \code{X2} which are linearly dependent on
-columns of \code{X1} (or which need to be deleted to acheive independence and full rank 
+columns of \code{X1} (or which need to be deleted to achieve independence and full rank 
 if \code{strict==FALSE}). \code{NULL} if the two matrices are independent.
 }
 

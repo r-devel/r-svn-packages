@@ -18,7 +18,7 @@ are found, together with the corresponding eigenvectors. If \code{kl} is non-neg
 eigenvectors are also returned.}
 
 \item{kl}{If \code{kl} is non-negative then the \code{kl} lowest eigenvalues are returned together with their 
-corresponding eigenvectors (in addition to the \code{k} highest eignevalues + vectors). 
+corresponding eigenvectors (in addition to the \code{k} highest eigenvalues + vectors). 
 negative \code{kl} signals that the \code{k} largest magnitude eigenvalues should be returned, with eigenvectors.}
 
 \item{tol}{tolerance to use for convergence testing of eigenvalues. Error in eigenvalues will be less 
@@ -33,11 +33,11 @@ with their corresponding eigenvectors. If \code{kl} is negative, returns the lar
 eigenvalues, with corresponding eigenvectors.
 
 The routine implements Lanczos iteration with full re-orthogonalization as described in Demmel (1997). Lanczos 
-iteraction iteratively constructs a tridiagonal matrix, the eigenvalues of which converge to the eigenvalues of \code{A},
+iteration iteratively constructs a tridiagonal matrix, the eigenvalues of which converge to the eigenvalues of \code{A},
 as the iteration proceeds (most extreme first). Eigenvectors can also be computed. For small \code{k} and \code{kl} the 
-approach is faster than computing the full symmetric eigendecompostion. The tridiagonal eigenproblems are handled using LAPACK.
+approach is faster than computing the full symmetric eigendecomposition. The tridiagonal eigenproblems are handled using LAPACK.
 
-The implementation is not optimal: in particular the inner triadiagonal problems could be handled more efficiently, and 
+The implementation is not optimal: in particular the inner tridiagonal problems could be handled more efficiently, and 
 there would be some savings to be made by not always returning eigenvectors. 
 } 
 

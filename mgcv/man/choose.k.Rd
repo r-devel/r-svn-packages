@@ -82,8 +82,8 @@ plot(b,pages=1,residuals=TRUE) ## hint of a problem in s(x2)
 gam.check(b)
 
 ## Another approach (see below for more obvious method)....
-## check for residual pattern, removeable by increasing `k'
-## typically `k', below, chould be substantially larger than 
+## check for residual pattern, removable by increasing `k'
+## typically `k', below, should be substantially larger than 
 ## the original, `k' but certainly less than n/2.
 ## Note use of cheap "cs" shrinkage smoothers, and gamma=1.4
 ## to reduce chance of overfitting...
@@ -151,7 +151,7 @@ b
 b <- gam(y~s(x0,k=6)+s(x1,k=6)+s(x2,k=40)+s(x3,k=6),
          data=dat,method="REML")
 b 
-## defintely stabilized (but really k around 20 would have been fine)
+## definitely stabilized (but really k around 20 would have been fine)
 
 }
 

@@ -126,7 +126,7 @@ lines(x,fv,col=2)
 # now a tprs example of the same thing....
 
 f.ug <- gam(y~s(x,k=10)); lines(x,fitted(f.ug))
-# Create Design matrix, constriants etc. for monotonic spline....
+# Create Design matrix, constraints etc. for monotonic spline....
 sm <- smoothCon(s(x,k=10,bs="tp"),dat,knots=NULL)[[1]]
 xc <- 0:39/39 # points on [0,1]  
 nc <- length(xc)  # number of constraints
@@ -195,7 +195,7 @@ G$C = matrix(0,0,ncol(G$X))
 G$sp <- b$sp
 G$p <- coef(b)
 G$off <- G$off-1 ## to match what pcls is expecting
-## force inital parameters to meet constraint
+## force initial parameters to meet constraint
 G$p[11:18] <- G$p[2:9]<- 0
 p <- pcls(G) ## constrained fit
 par(mfrow=c(2,3))

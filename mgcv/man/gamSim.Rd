@@ -26,13 +26,13 @@ the response.}
 
 \details{See the source code for exactly what is simulated in each case. 
 \enumerate{
-\item{Gu and Wahba 4 univariate term example.}
-\item{A smooth function of 2 variables.}
-\item{Example with continuous by variable.}
-\item{Example with factor by variable.}
-\item{An additive example plus a factor variable.}
-\item{Additive + random effect.}
-\item{As 1 but with correlated covariates.}
+\item Gu and Wahba 4 univariate term example.
+\item A smooth function of 2 variables.
+\item Example with continuous by variable.
+\item Example with factor by variable.
+\item An additive example plus a factor variable.
+\item Additive + random effect.
+\item As 1 but with correlated covariates.
 }
 }
 

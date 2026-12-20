@@ -18,7 +18,7 @@ An object of class \code{general.family}.
 }
 
 \details{The response is \code{d} dimensional multivariate normal, where the covariance matrix is estimated, 
-and the means for each dimension have sperate linear predictors. Model sepcification is via a list of gam like 
+and the means for each dimension have separate linear predictors. Model specification is via a list of gam like 
 formulae - one for each dimension. See example.
 
 Currently the family ignores any prior weights, and is implemented using first derivative information sufficient for BFGS estimation of smoothing parameters. \code{"response"} residuals give raw residuals, while \code{"deviance"} 

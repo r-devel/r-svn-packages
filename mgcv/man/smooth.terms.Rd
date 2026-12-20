@@ -38,7 +38,7 @@ See \code{\link{Duchon.spline}} for further details.
 \item{Cubic regression splines}{\code{bs="cr"}. 
 These have a cubic spline basis defined by a modest sized 
 set of knots spread evenly through the 
-covariate values. They are penalized by the conventional intergrated square second derivative cubic spline penalty. 
+covariate values. They are penalized by the conventional integrated square second derivative cubic spline penalty. 
 For details see \code{\link{cubic.regression.spline}} and e.g. Wood (2017).
 
 \code{bs="cs"} specifies a shrinkage version of \code{"cr"}.
@@ -72,7 +72,7 @@ based on the neighbourhood structure of the geographic units. See \code{\link{mr
 
 \item{Gaussian process smooths}{\code{bs="gp"}. Gaussian process models with a variety of simple correlation functions can be represented as smooths. See \code{\link{gp.smooth}} for details.}
 
-\item{Soap film smooths}{\code{bs="so"} (actually not single penaltied, but \code{bs="sw"} and \code{bs="sf"} allows splitting into single penalty components for use in tensor product smoothing). These are finite area smoothers designed to smooth within complicated geographical boundaries, where the boundary matters (e.g. you do not want to smooth across boundary features). See \code{\link{soap}} for details.}
+\item{Soap film smooths}{\code{bs="so"} (actually not single penalized, but \code{bs="sw"} and \code{bs="sf"} allows splitting into single penalty components for use in tensor product smoothing). These are finite area smoothers designed to smooth within complicated geographical boundaries, where the boundary matters (e.g. you do not want to smooth across boundary features). See \code{\link{soap}} for details.}
 
 }
 
@@ -89,11 +89,11 @@ variable(s) (marginal bases). The multiple penalties for these smooths are produ
 penalties of the marginal smooths. Wood (2006) and Wood, Scheipl and Faraway (2012), give the general recipe for these constructions. 
 \describe{
 \item{te}{\code{te} smooths have one penalty per marginal basis, each of which is interpretable in a similar way to the marginal penalty from which it is derived. See Wood (2006).}
-\item{ti}{\code{ti} smooths exclude the basis functions associated with the `main effects' of the marginal smooths, plus interactions other than the highest order specified. These provide a stable an interpretable way of specifying models with main effects and interactions. For example if we are interested in linear predictor \eqn{f_1(x)+f_2(z)+f_3(x,z)}{f1(x) + f2(z) + f3(x,z)}, we might use model formula \code{y~s(x)+s(z)+ti(x,z)} or \code{y~ti(x)+ti(z)+ti(x,z)}. A similar construction involving \code{te} terms instead will be much less statsitically stable.}   
+\item{ti}{\code{ti} smooths exclude the basis functions associated with the `main effects' of the marginal smooths, plus interactions other than the highest order specified. These provide a stable and interpretable way of specifying models with main effects and interactions. For example if we are interested in linear predictor \eqn{f_1(x)+f_2(z)+f_3(x,z)}{f1(x) + f2(z) + f3(x,z)}, we might use model formula \code{y~s(x)+s(z)+ti(x,z)} or \code{y~ti(x)+ti(z)+ti(x,z)}. A similar construction involving \code{te} terms instead will be much less statistically stable.}   
 \item{t2}{\code{t2} uses an alternative tensor product construction that results in more penalties each having a simple non-overlapping structure allowing use with the  \code{gamm4} package. It is a natural generalization of the SS-ANOVA construction, but the penalties are a little harder to interpret. See Wood, Scheipl and Faraway (2012/13). }  
 }
 Tensor product smooths often perform better than isotropic smooths when the covariates of a smooth are not naturally
-on the same scale, so that their relative scaling is arbitrary. For example, if smoothing with repect to time and 
+on the same scale, so that their relative scaling is arbitrary. For example, if smoothing with respect to time and 
 distance, an isotropic smoother will give very different results if the units are cm and minutes compared to if the units are metres and seconds: a tensor product smooth will  give the same answer in both cases (see \code{\link{te}} for an example of this). Note that \code{te} terms are knot based, and the thin plate splines seem to offer no advantage over cubic or P-splines as  marginal bases.
  
 Some further specialist smoothers that are not suitable for use in tensor products are also available.
@@ -110,7 +110,7 @@ Smooth factor interactions (see \link{factor.smooth}) are often produced using \
 See \code{\link{smooth.construct.sz.smooth.spec}} for details.}
 
 \item{Random factor smooth interactions}{\code{bs="fs"}
-A special smoother class (see \code{\link{smooth.construct.fs.smooth.spec}}) is available for the case in which a smooth is required at each of a large number of factor levels (for example a smooth for each patient in a study), and each smooth should have the same smoothing parameter. The \code{"fs"} smoothers are set up to be efficient when used with \code{\link{gamm}}, and have penalties on each null sapce component (i.e. they are fully `random effects'). 
+A special smoother class (see \code{\link{smooth.construct.fs.smooth.spec}}) is available for the case in which a smooth is required at each of a large number of factor levels (for example a smooth for each patient in a study), and each smooth should have the same smoothing parameter. The \code{"fs"} smoothers are set up to be efficient when used with \code{\link{gamm}}, and have penalties on each null space component (i.e. they are fully `random effects'). 
 }
 }}
 

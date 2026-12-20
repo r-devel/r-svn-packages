@@ -8,7 +8,7 @@ re-weighted least squares scheme used to estimate the model given smoothing
 parameters.
 
 This routine estimates a GAM (any quadratically penalized GLM) given log 
-smoothing paramaters, and evaluates derivatives of the smoothness selection scores 
+smoothing parameters, and evaluates derivatives of the smoothness selection scores 
 of the model with respect to the
 log smoothing parameters. Calculation of exact derivatives is generally faster
 than approximating them by finite differencing, as well as generally improving

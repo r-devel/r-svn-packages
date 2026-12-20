@@ -12,7 +12,7 @@ sp.vcov(x,edge.correct=TRUE,reg=1e-3)
 %- maybe also `usage' for other objects documented here.
 \arguments{ 
 \item{x}{ a fitted model object of class \code{gam} as produced by \code{gam()}.}
-\item{edge.correct}{ if the model was fitted with \code{edge.correct=TRUE} (see \code{\link{gam.control}}), then thereturned covariance matrix will be for the edge corrected log smoothing parameters.}
+\item{edge.correct}{ if the model was fitted with \code{edge.correct=TRUE} (see \code{\link{gam.control}}), then the returned covariance matrix will be for the edge corrected log smoothing parameters.}
 \item{reg}{regularizer for Hessian - default is equivalent to prior variance of 1000 on log smoothing parameters.}
 }
 \details{ Just extracts the inverse of the hessian matrix of the negative (restricted) log likelihood w.r.t

@@ -62,7 +62,7 @@ further constraint.
 \seealso{\code{\link{ti}}, \code{\link{gam.models}}}
 
 \examples{
-## The first two examples here iluustrate models that cause
+## The first two examples here illustrate models that cause
 ## gam.side to impose constraints, but both are a bad way 
 ## of estimating such models. The 3rd example is the right
 ## way.... 
@@ -73,7 +73,7 @@ dat <- gamSim(n=400,scale=2) ## simulate data
 b<-gam(y~s(x0)+s(x1)+s(x0,x1)+s(x2),data=dat)
 plot(b,pages=1)
 
-## Simulate data with real interation...
+## Simulate data with real interaction...
 dat <- gamSim(2,n=500,scale=.1)
 old.par<-par(mfrow=c(2,2))
 

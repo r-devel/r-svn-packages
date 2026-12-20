@@ -27,14 +27,14 @@ a re-parameterization object supplied in the returned object.}
 \item{sparse}{should \code{E} and/or \code{S} be sparse?}
 }
 \value{
-A list containing: \itemize{
-         \item{\code{ldetS}: the log-determinant of S. }
-         \item{\code{ldetS1}: the gradient of the log-determinant of S. }
-         \item{\code{ldetS2}: the Hessian of the log-determinant of S. }
-         \item{\code{Sl}: with modified rS terms, if needed and rho added to each block }
-         \item{\code{rp}:  a re-parameterization list. }
-         \item{\code{E}:  a total penalty square root such that \code{t(E)\%*\%E = S_tot} (if \code{root==TRUE}). }
-         \item{\code{S}:  the total penalty matrix (if \code{Stot==TRUE}).}
+A list containing: \describe{
+         \item{\code{ldetS}}{the log-determinant of S. }
+         \item{\code{ldetS1}}{the gradient of the log-determinant of S. }
+         \item{\code{ldetS2}}{the Hessian of the log-determinant of S. }
+         \item{\code{Sl}}{with modified rS terms, if needed and rho added to each block }
+         \item{\code{rp}}{a re-parameterization list. }
+         \item{\code{E}}{a total penalty square root such that \code{t(E)\%*\%E = S_tot} (if \code{root==TRUE}). }
+         \item{\code{S}}{the total penalty matrix (if \code{Stot==TRUE}).}
 
                          }
 }

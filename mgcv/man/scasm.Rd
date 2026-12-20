@@ -4,7 +4,7 @@
 %- Also NEED an `\alias' for EACH other topic documented here.
 \title{Shape constrained additive smooth models}
 
-\description{ Fits a generalized additive model (GAM, GAMM, GAMLSS) subject to shape constraints on the components, using quadratic and linear programming and the extended Fellner-Schall method for smoothness estimation as describedd in detail in Wood (2026). Usable with all the families listed in \code{\link{family.mgcv}}.
+\description{ Fits a generalized additive model (GAM, GAMM, GAMLSS) subject to shape constraints on the components, using quadratic and linear programming and the extended Fellner-Schall method for smoothness estimation as described in detail in Wood (2026). Usable with all the families listed in \code{\link{family.mgcv}}.
 }
 \usage{
 
@@ -80,7 +80,7 @@ Different terms can use different numbers of knots, unless they share a covariat
  Smoothing parameters must be supplied in the order that the smooth terms appear in the model 
 formula. Negative elements indicate that the parameter should be estimated, and hence a mixture 
 of fixed and estimated parameters is possible. If smooths share smoothing parameters then \code{length(sp)} 
-must correspond to the number of underlying smoothing parameters. Note that \code{discrete=TRUE}may result in
+must correspond to the number of underlying smoothing parameters. Note that \code{discrete=TRUE} may result in
 re-ordering of variables in tensor product smooths for improved efficiency, and \code{sp} must be supplied in re-ordered order.}
 
 \item{drop.unused.levels}{by default unused levels are dropped from factors before fitting. For some smooths 
@@ -91,7 +91,7 @@ involving factor variables you might want to turn this off. Only do so if you kn
 
 \item{fit}{if \code{FALSE} then the model is set up for fitting but not estimated, and an object is returned, suitable for passing as the \code{G} argument to \code{bam}.}
 
-\item{drop.intercept}{Set to \code{TRUE} to force the model to really not have the a constant in the parametric model part,
+\item{drop.intercept}{Set to \code{TRUE} to force the model to really not have a constant in the parametric model part,
 even with factor variables present.}
 
 \item{bs}{number of bootstrap replicates to use to approximate sampling distribution of model coefficients. If not zero or \code{FALSE} then results in a matrix \code{bs} being returned in the fit object, whose columns are the bootstrap replicate coefficients.}
@@ -108,11 +108,11 @@ An object of class \code{"gam"} as described in \code{\link{gamObject}}.
 }
 
 
-\details{Operates much as \code{\link{gam}}, but allows linear constraints on smooths to facilitate shape constraints. Smoothness selection uses the extended Fellner-Schall method of Wood and Fasiolo (2017). Model coefficient estimation uses linear programming to find initial feasible coefficients, and then sequential quadratic programming to maximize the penalized likelihood given smoothing parameters. The method is detailed in Wood (2026), although in the general and extended family cases the quadratic approximate model at each step now approximates the full penalized log likelihood problem, and is hence solved without further penalization, rather than a quadratic approximation to the log likelihood then having quadratic penalties applied. The change better handles early steps where the lilkelihood is indefinite.    
+\details{Operates much as \code{\link{gam}}, but allows linear constraints on smooths to facilitate shape constraints. Smoothness selection uses the extended Fellner-Schall method of Wood and Fasiolo (2017). Model coefficient estimation uses linear programming to find initial feasible coefficients, and then sequential quadratic programming to maximize the penalized likelihood given smoothing parameters. The method is detailed in Wood (2026), although in the general and extended family cases the quadratic approximate model at each step now approximates the full penalized log likelihood problem, and is hence solved without further penalization, rather than a quadratic approximation to the log likelihood then having quadratic penalties applied. The change better handles early steps where the likelihood is indefinite.    
 
 For simple shape constraints on univariate smooths (and hence tensor product smooths) see \code{\link{smooth.construct.sc.smooth.spec}}. General linear constraints can be imposed on any smooth term via the \code{pc} argument to \code{\link{s}} etc. To do this \code{pc} is provided as a list of two lists. The first list component specifies the linear equality constraints, and the second, if present specifies linear inequality constraints.
 
-The first list has a matrix element for each covariate of the smooth, named as the covariates. Two further elements are un-named: a matrix of weights and a vector specifying the right hand side of the condition to be met. For example, suppose that a constraint is to be applied to a smooth term term \eqn{f(X,Z)}{f(X,Z)}. The list would contain named matrices \eqn{\bf X}{X} and \eqn{\bf Z}{Z} and a third unnamed matrix, \eqn{\bf W}{W}, say. All are of the same dimension. The list also contains an unnamed vector with the same number of rows as the matrices, \eqn{\bf b}{b}, say. The constraints encoded are
+The first list has a matrix element for each covariate of the smooth, named as the covariates. Two further elements are un-named: a matrix of weights and a vector specifying the right hand side of the condition to be met. For example, suppose that a constraint is to be applied to a smooth term \eqn{f(X,Z)}{f(X,Z)}. The list would contain named matrices \eqn{\bf X}{X} and \eqn{\bf Z}{Z} and a third unnamed matrix, \eqn{\bf W}{W}, say. All are of the same dimension. The list also contains an unnamed vector with the same number of rows as the matrices, \eqn{\bf b}{b}, say. The constraints encoded are
 \deqn{\sum_j f(X_{ij},Z_{ij}) W_{ij} = b_i}{sum_j f(X_ij,Z_ij) W_ij = b_i}
 where the summation is over all columns of the matrices. There is one constraint for each row of \eqn{\bf b}{b}. The second list, if present, has the same structure, but encodes inequality constraints (\eqn{>b_i}{>b_i}). If the first list is empty then there are no equality constraints. 
 

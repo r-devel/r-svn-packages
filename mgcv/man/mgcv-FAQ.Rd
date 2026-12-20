@@ -7,7 +7,7 @@
 
 \section{FAQ list}{
 \enumerate{
-\item \bold{How can I compare gamm models?} In the identity link normal errors case, then AIC and hypotheis 
+\item \bold{How can I compare gamm models?} In the identity link normal errors case, then AIC and hypothesis 
 testing based methods are fine. Otherwise it is best to work out a strategy based on the \code{\link{summary.gam}} 
 Alternatively, simple random effects can be fitted with \code{\link{gam}}, which makes comparison straightforward. 
 Package \code{gamm4} is an alternative, which allows AIC type model selection for generalized models.
@@ -52,7 +52,7 @@ i.e. you are really using Bayesian model for the smooths, rather than a random e
 effects and Bayesian computations happen to coincide for computing the estimates). As a result of the different assumptions 
 about the data generating process, AIC model comparisons can give rather different answers depending on the model adopted. 
 Which you use should depend on which model you really think is appropriate. In addition the computations of the AICs are 
-different. The mixed model AIC uses the marginal liklihood and the corresponding number of model parameters. The gam model 
+different. The mixed model AIC uses the marginal likelihood and the corresponding number of model parameters. The gam model 
 uses the penalized likelihood and the effective degrees of freedom. 
 
 \item \bold{What does 'mgcv' stand for?} '\bold{M}ixed \bold{G}AM \bold{C}omputation \bold{V}ehicle', is my current best effort (let me know if you can do better). Originally it stood for `Multiple GCV', which has long since ceased to be usefully descriptive, (and I can't really change 'mgcv' now without causing disruption). On a bad inbox day '\bold{M}ad \bold{G}AM \bold{C}omputing \bold{V}ulture'.
@@ -64,7 +64,7 @@ slow for your problem. For prediction error/MSE, then leaving the smoothing basi
 arbitrary defaults, when these are inappropriate for the problem setting, is a good way of reducing performance. 
 Similarly, using p-splines in place of derivative penalty based splines will often shave a little more 
 from the performance here. Unlike REML/ML, prediction error based smoothness selection criteria such as Mallows Cp and GCV 
-often produce a small proportion of severe overfits, so careful choise of smoothness selection method can help further. 
+often produce a small proportion of severe overfits, so careful choice of smoothness selection method can help further. 
 In particular GCV etc. usually result in worse confidence interval and p-value performance than ML or REML. If all this 
 fails, try using a really odd simulation setup for which mgcv is clearly not suited: for example poor performance is almost 
 guaranteed for small noisy datasets with large numbers of predictors.

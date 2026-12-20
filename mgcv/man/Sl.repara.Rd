@@ -3,7 +3,7 @@
 \name{Sl.repara}
 \alias{Sl.repara}
 \title{Applying re-parameterization from log-determinant of penalty matrix to
-model matrix.}
+model matrix}
 \usage{
 Sl.repara(rp, X, inverse = FALSE, both.sides = TRUE)
 }

@@ -11,7 +11,7 @@ gammals(link=list("identity","log"),b=-7)
 }
 \arguments{
 \item{link}{two item list specifying the link for the mean and the standard deviation. See details for meaning which may not be intuitive.}
-\item{b}{The minumum log scale parameter.}
+\item{b}{The minimum log scale parameter.}
 }
 \value{
  An object inheriting from class \code{general.family}.

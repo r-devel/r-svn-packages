@@ -38,11 +38,11 @@ feasible(A,b,C=NULL,d=NULL,maxit = max(1000, nrow(A) * 10))
 
 }
 
-\value{A vector. Either the solution of the problem (\code{lp}), or a feaible initial vector (\code{feasible}). Produces an error if there is no solution or \code{maxit} is exceeded.
+\value{A vector. Either the solution of the problem (\code{lp}), or a feasible initial vector (\code{feasible}). Produces an error if there is no solution or \code{maxit} is exceeded.
 }
 
 
-\details{This code was written to provide a lightweight method for finding feasible initial coefficients for shape constrained splines, but is suitable for solving general linear programming problems of modest size. Given that it uses dense matrix computations, it is not suitable for large scale problems where it is important to exploit sparcity. Neither is it suitable for the sort of linear programming problems arising from integer programs, where degeneracy may be a substantial problem.   
+\details{This code was written to provide a lightweight method for finding feasible initial coefficients for shape constrained splines, but is suitable for solving general linear programming problems of modest size. Given that it uses dense matrix computations, it is not suitable for large scale problems where it is important to exploit sparsity. Neither is it suitable for the sort of linear programming problems arising from integer programs, where degeneracy may be a substantial problem.   
 
 The function uses the simplex method (see e.g. Chapter 13 of Nocedal and Wright, 2006). Computational efficiency is ensured by QR decomposing \eqn{{\bf A}[,Bi]}{A[,Bi]} and then efficiently updating the decomposition, every time the active set \code{Bi} changes, using Givens based updating schemes broadly similar to those given in Golub and van Loan (2013) 5.1.3 p240 and 6.5.3 p337. Given the QR factorization solution of systems involving \eqn{{\bf A}[,Bi]}{A[,Bi]} is efficient. }
 

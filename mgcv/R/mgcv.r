@@ -732,7 +732,7 @@ gam.side <- function(sm,Xp,tol=.Machine$double.eps^.5,with.pen=TRUE)
           } ## rank found
 
           ## deal with any constraints (e.g. when not pre-absorbed)
-	  if (!is.null(sm[[i]]$C)) sm[[i]]$C <- sm[[i]]$C[,-ind,drop=FALSE]
+	  if (is.matrix(sm[[i]]$C)) sm[[i]]$C <- sm[[i]]$C[,-ind,drop=FALSE] ## not 'sweep and drop' C = 0
 	  if (!is.null(sm[[i]]$Ain)) sm[[i]]$Ain <- sm[[i]]$Ain[,-ind,drop=FALSE]
 
           if (!is.null(sm[[i]]$L)) {
@@ -1770,7 +1770,8 @@ gam.outer <- function(lsp,fscale,family,control,method,optimizer,criterion,scale
 
   object[names(mv)] <- mv
   if (!is.null(nei)) {
-    if (isTRUE(all.equal(sort(nei$d),1:nrow(G$X))) && length(nei$md)==nrow(G$X) && criterion=="NCV") { ## each point predicted on its own
+    cov.nei <- if (criterion=="NCV") ncv.cov.nei(nei,nrow(G$X))
+    if (!is.null(cov.nei)) { ## each point predicted on its own
       loocv <- length(nei$a)==length(nei$d) && isTRUE(all.equal(nei$d,nei$a)) && length(nei$ma) == length(nei$a) ## leave one out CV,
       if (is.logical(nei$jackknife)&&nei$jackknife) loocv <- TRUE ## straight jackknife requested
       if (nei$jackknife < 0) nei$jackknife <- TRUE ## signal cov matrix calc
@@ -1803,6 +1804,11 @@ gam.outer <- function(lsp,fscale,family,control,method,optimizer,criterion,scale
         rsd0 <- residuals.gam(object)
         ## compute cross validated residuals...
         eta.cv <- attr(object$gcv.ubre,"eta.cv")
+        if (!is.null(cov.nei$ord)) { ## match predictions and neighbourhoods to rows of dd
+          ii <- cov.nei$ord
+          eta.cv <- if (is.matrix(eta.cv)) eta.cv[ii,,drop=FALSE] else eta.cv[ii]
+          nei <- cov.nei
+        }
         fitted0 <- object$fitted.values 
         ## eta.cv already includes the offsets.
         if (inherits(object$family,"general.family")) {
@@ -2219,6 +2225,22 @@ nanei <- function(nb,k) {
   nb 
 } ## nanei
 
+
+ncv.cov.nei <- function(nei,n,cbase=FALSE) {
+## neicov and XVXd require neighbourhood i to predict observation i.
+## Reorder whole omission blocks for covariance only, leaving scoring and
+## sampling in the supplied order. bam uses zero-based indices and endpoints.
+  if (length(nei$ma)!=n || length(nei$md)!=n || length(nei$d)!=n) return(NULL)
+  off <- as.integer(cbase)
+  rows <- seq_len(n)-off
+  if (any(nei$md!=rows)) return(NULL)
+  if (all(nei$d==rows)) return(list(a=nei$a,ma=nei$ma))
+  ii <- order(nei$d)
+  if (any(nei$d[ii]!=rows)) return(NULL)
+  m <- diff(c(-off,nei$ma))[ii]
+  start <- nei$ma[ii]+off-m+1L
+  list(a=nei$a[sequence(m,start)],ma=cumsum(m)-off,ord=ii)
+} ## ncv.cov.nei
 
 onei <- function(nb,cbase=FALSE) {
 ## orders the neighbourhood indices into ascending order within each neighbourhood.

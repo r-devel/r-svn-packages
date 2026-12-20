@@ -38,7 +38,7 @@ it is estimated (the absolute value of a negative \code{theta} is taken as a sta
 For \code{negbin} an object inheriting from class \code{family}, with additional elements
 \item{dvar}{the function giving the first derivative of the variance function w.r.t. \code{mu}.}
 \item{d2var}{the function giving the second derivative of the variance function w.r.t. \code{mu}.}
-\item{getTheta}{A function for retrieving the value(s) of theta. This also useful for retriving the 
+\item{getTheta}{A function for retrieving the value(s) of theta. This also useful for retrieving the 
 estimate of \code{theta} after fitting (see example).}
 
 For \code{nb} an object inheriting from class \code{extended.family}.

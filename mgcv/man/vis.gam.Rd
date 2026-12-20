@@ -19,7 +19,7 @@ vis.gam(x,view=NULL,cond=list(),n.grid=30,too.far=0,col=NA,
 
   \item{cond}{a named list of the values to use for the other predictor terms
   (not in \code{view}). Variables omitted from this list will have the closest observed value to the median 
-  for continuous variables, or the most commonly occuring level for factors. Parametric matrix variables have 
+  for continuous variables, or the most commonly occurring level for factors. Parametric matrix variables have 
   all the entries in each column set to the observed column entry closest to the column median.
 }
   \item{n.grid}{The number of grid nodes in each direction used for calculating the 

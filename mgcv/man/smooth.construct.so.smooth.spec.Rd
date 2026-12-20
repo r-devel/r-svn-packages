@@ -5,7 +5,7 @@
 \alias{soap}
 
 %- Also NEED an `\alias' for EACH other topic documented here.
-\title{Soap film smoother constructer}
+\title{Soap film smoother constructor}
 \description{ Sets up basis functions and wiggliness penalties for
 soap film smoothers (Wood, Bravington and Hedley, 2008). Soap film smoothers are based on the idea of
 constructing a 2-D smooth as a film of soap connecting a smoothly varying

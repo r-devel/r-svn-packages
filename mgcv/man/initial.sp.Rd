@@ -18,7 +18,7 @@ initial.sp(X,S,off,expensive=FALSE,XX=FALSE)
 
 \item{X}{is the model matrix.}
 
-\item{S}{ is a list of of penalty matrices. \code{S[[i]]} is the ith penalty matrix, but note
+\item{S}{ is a list of penalty matrices. \code{S[[i]]} is the ith penalty matrix, but note
 that it is not stored as a full matrix, but rather as the smallest square matrix including all 
 the non-zero elements of the penalty matrix. Element 1,1 of \code{S[[i]]}  occupies 
 element \code{off[i]}, \code{off[i]} of the ith penalty matrix. Each \code{S[[i]]} must be 

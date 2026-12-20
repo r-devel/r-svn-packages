@@ -26,7 +26,7 @@ ijXVXd(i,j,X,V,k,ks,ts,dt,v,qc,drop=NULL,nthreads=1,lt=NULL,rt=NULL)
  \item{y}{n-vector of data, or multi-column matrix.}
  \item{beta}{coefficient vector, or multi-column matrix.}
  \item{k}{A matrix whose columns are index n-vectors each selecting the rows of an X[[i]] required to create the full matrix.}
-\item{ks}{The ith term has index vectors \code{ks[i,1]:(ks[i,2]-1)}. The corresponing full model matrices are summed over.} 
+\item{ks}{The ith term has index vectors \code{ks[i,1]:(ks[i,2]-1)}. The corresponding full model matrices are summed over.} 
 \item{ts}{The element of \code{X} at which each model term starts.}
 \item{dt}{How many elements of \code{X} contribute to each term.}
 \item{v}{\code{v[[i]]} is Householder vector for ith term, if \code{qc[i]>0}.}

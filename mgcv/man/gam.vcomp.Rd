@@ -13,7 +13,7 @@ gam.vcomp(x,rescale=TRUE,conf.lev=.95)
 }
 %- maybe also `usage' for other objects documented here.
 \arguments{ 
-\item{x}{ a fitted model object of class \code{gam} as produced by \code{gam()}, or an onject of class \code{gam.vcomp} for the print method.}
+\item{x}{ a fitted model object of class \code{gam} as produced by \code{gam()}, or an object of class \code{gam.vcomp} for the print method.}
 
 \item{rescale}{ the penalty matrices for smooths are rescaled before fitting, for numerical 
 stability reasons, if \code{TRUE} this rescaling is reversed, so that the variance components

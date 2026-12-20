@@ -10,7 +10,7 @@ general class can be invoked by terms like \code{s(x,z,bs="ds",m=c(1,.5)} in a \
 In the notation of Duchon (1977) m is given by \code{m[1]} (default value 2), while s is given by \code{m[2]} (default value 0).
 
 Duchon's (1977) construction generalizes the usual thin plate spline penalty as follows. The usual TPS penalty is given by the integral 
-of the squared Euclidian norm of a vector of mixed partial mth order derivatives of the function w.r.t. its arguments. Duchon re-expresses 
+of the squared Euclidean norm of a vector of mixed partial mth order derivatives of the function w.r.t. its arguments. Duchon re-expresses 
 this penalty in the Fourier domain, and then weights the squared norm in the integral by the Euclidean norm of the fourier frequencies, 
 raised to the power 2s. s is a user selected constant taking integer values divided by 2. If d is the number of arguments of the smooth, 
 then it is required that -d/2 < s < d/2. To obtain continuous functions we further require that m + s > d/2. If s=0 then the usual thin plate 
@@ -46,7 +46,7 @@ for any d (which has the advantage that the dimension of the null space of unpen
 \value{ An object of class \code{"duchon.spline"}. In addition to the usual elements of a 
 smooth class documented under \code{\link{smooth.construct}}, this object will contain:
 \item{shift}{A record of the shift applied to each covariate in order to center it around zero and 
-avoid any co-linearity problems that might otehrwise occur in the penalty null space basis of the term. }
+avoid any co-linearity problems that might otherwise occur in the penalty null space basis of the term. }
 \item{Xu}{A matrix of the unique covariate combinations for this smooth (the basis is constructed by first stripping 
 out duplicate locations).}
 \item{UZ}{The matrix mapping the smoother parameters back to the parameters of a full Duchon spline.}
@@ -57,7 +57,7 @@ wiggliness penalty for this term.}
 \details{  The default basis dimension for this class is \code{k=M+k.def} where \code{M} is the null space dimension 
 (dimension of unpenalized function space) and \code{k.def} is 10 for dimension 1, 30 for dimension 2 and 100 for higher dimensions. 
 This is essentially arbitrary, and should be checked, but as with all penalized regression smoothers, results are statistically 
-insensitive to the exact choise, provided it is not so small that it forces oversmoothing (the smoother's 
+insensitive to the exact choice, provided it is not so small that it forces oversmoothing (the smoother's 
 degrees of freedom are controlled primarily by its smoothing parameter).
 
 The constructor is not normally called directly, but is rather used internally by \code{\link{gam}}. 
@@ -88,7 +88,7 @@ faster, but gives poorer results (and the user must be quite careful in choosing
 \seealso{\code{\link{Spherical.Spline}}}
 
 \references{
-Duchon, J. (1977) Splines minimizing rotation-invariant semi-norms in Solobev spaces. in W. Shemp and K. Zeller (eds) 
+Duchon, J. (1977) Splines minimizing rotation-invariant semi-norms in Sobolev spaces. in W. Schempp and K. Zeller (eds) 
 Construction theory of functions of several variables, 85-100, Springer, Berlin.
 
 Wood, S.N. (2003) Thin plate regression splines. J.R.Statist.Soc.B 65(1):95-114

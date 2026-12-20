@@ -36,7 +36,7 @@ Maintained by Simon N. Wood \email{simon.wood@r-project.org}
 }
 
 \references{
-Wood, S.N. (2017) Generalized Additive Models: An Introductio with R (2nd ed) CRC Press
+Wood, S.N. (2017) Generalized Additive Models: An Introduction with R (2nd ed) CRC Press
 }
 
 

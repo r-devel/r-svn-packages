@@ -6,7 +6,7 @@
 \title{Linear functionals of a smooth in GAMs}
 
 \description{\code{\link{gam}} allows the response variable to depend on linear 
-functionals of smooth terms. Specifically dependancies of the form
+functionals of smooth terms. Specifically dependencies of the form
 \deqn{g(\mu_i) = \ldots + \sum_j L_{ij} f(x_{ij}) + \ldots }{g(mu_i) = ... + sum_j L_ij f(x_ij) +...}
 are allowed, where the \eqn{x_{ij}}{x_ij} are covariate values and the \eqn{L_{ij}}{L_ij} are 
 fixed weights. i.e. the response can depend on the weighted sum of the same smooth 
@@ -19,7 +19,7 @@ The mechanism by which this is achieved is to supply matrices of covariate value
 model smooth terms specified by \code{\link{s}} or \code{\link{te}} terms in the model formula.
 Each column of the covariate matrix gives rise to a corresponding column of predictions 
 from the smooth. Let the resulting matrix of evaluated smooth values be F (F will have 
-the same dimension as the covariate matrices). In the absense of a \code{by} variable 
+the same dimension as the covariate matrices). In the absence of a \code{by} variable 
 then these columns are simply summed and added to the linear predictor. i.e. the contribution of the 
 term to the linear predictor is \code{rowSums(F)}. If a \code{by} variable is present 
 then it must be a matrix, L,say, of the same dimension as F (and the covariate matrices), 
@@ -122,7 +122,7 @@ ig <- 5 ## integration grid within square
 mx <- mz <- (1:ig-.5)/ig
 ix <- rep(mx,ig);iz <- rep(mz,rep(ig,ig))
 
-og <- 10 ## observarion grid
+og <- 10 ## observation grid
 mx <- mz <- (1:og-1)/og
 ox <- rep(mx,og);ox <- rep(ox,rep(ig^2,og^2))
 oz <- rep(mz,rep(og,og));oz <- rep(oz,rep(ig^2,og^2))
@@ -200,7 +200,7 @@ y <- L\%*\%f + rnorm(200)*20 ## simulated response data
 
 ## Now fit the model E(y) = L\%*\%f(x) where f is a smooth function.
 ## The summation convention is used to evaluate smooth at each value
-## in matrix X to get matrix F, say. Then rowSum(L*F) gives E(y).
+## in matrix X to get matrix F, say. Then rowSums(L*F) gives E(y).
 
 ## create matrix of eval points for each function. Note that
 ## `smoothCon' is smart and will recognize the duplication...

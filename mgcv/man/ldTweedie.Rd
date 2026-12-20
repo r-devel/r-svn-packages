@@ -36,7 +36,7 @@ also supplied.}
 The second and third are the first and second derivatives of the log density w.r.t. \code{phi}. 4th and 5th 
 columns are first and second derivative w.r.t. \code{p}, final column is second derivative w.r.t. \code{phi} and \code{p}.
 
-If \code{rho} and \code{theta} were supplied then derivatives are w.r.t. these. In this case, and if \code{all.derivs=TRUE} then the 7th colmn is the derivative w.r.t. \code{mu}, the 8th is the 2nd derivative w.r.t. \code{mu}, the 9th is the mixed derivative w.r.t. \code{theta} and\code{mu} and the 10th is the mixed derivative w.r.t. \code{rho} and \code{mu}.
+If \code{rho} and \code{theta} were supplied then derivatives are w.r.t. these. In this case, and if \code{all.derivs=TRUE} then the 7th column is the derivative w.r.t. \code{mu}, the 8th is the 2nd derivative w.r.t. \code{mu}, the 9th is the mixed derivative w.r.t. \code{theta} and \code{mu} and the 10th is the mixed derivative w.r.t. \code{rho} and \code{mu}.
 }
 
 \details{ A Tweedie random variable with 1<p<2 is a sum of \code{N} gamma random variables 
@@ -62,7 +62,7 @@ code is able to use buffering to avoid repeated calls to expensive log gamma, di
 \author{ Simon N. Wood \email{simon.wood@r-project.org}}
 
 \references{
-Dunn, P.K. and G.K. Smith (2005) Series evaluation of Tweedie exponential dispersion model densities. 
+Dunn, P.K. and G.K. Smyth (2005) Series evaluation of Tweedie exponential dispersion model densities. 
 Statistics and Computing 15:267-280
 
 Tweedie, M. C. K. (1984). An index which distinguishes between

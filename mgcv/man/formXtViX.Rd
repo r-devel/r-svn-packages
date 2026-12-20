@@ -59,7 +59,7 @@ V1 <- extract.lme.cov(b, ergoStool)
 V2 <- extract.lme.cov2(b, ergoStool)
 X <- model.matrix(b, data=ergoStool)
 crossprod(formXtViX(V2, X))
-t(X)%*%solve(V1,X)
+t(X)\%*\%solve(V1,X)
 }
 \keyword{models} \keyword{smooth} \keyword{regression}%-- one or more ..
 

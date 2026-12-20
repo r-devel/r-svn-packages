@@ -24,6 +24,9 @@ nat.param <- function(X,S,rank=NULL,type=0,tol=.Machine$double.eps^.8,unit.fnorm
 ##   control the condition number sensibly. 
 ## * type 3 is type 2, but constructed to force a constant vector
 ##   to be the final null space basis function, if possible.
+## * type 4 is type 1 with a deterministic null space orientation,
+##   anchored to the constant function and original basis coefficients
+##   (up to column signs).
 ## type 2 is most efficient, but has highest condition.  
 ## unit.fnorm == TRUE implies that the model matrix should be
 ## rescaled so that its penalized and unpenalized model matrices 
@@ -101,7 +104,7 @@ nat.param <- function(X,S,rank=NULL,type=0,tol=.Machine$double.eps^.8,unit.fnorm
   ## original parameters...
   P <- backsolve(R,er$vectors)
 
-  if (type==1) { ## penalty should be identity...
+  if (type==1||type==4) { ## penalty should be identity...
     E <- c(sqrt(D),rep(1,ncol(X)-length(D)))
     P <- t(t(P)/E)
     X <- t(t(X)/E) ## X%*%diag(1/E)
@@ -119,6 +122,18 @@ nat.param <- function(X,S,rank=NULL,type=0,tol=.Machine$double.eps^.8,unit.fnorm
       X[,ind] <- X[,ind]*scalef;P[,ind] <- P[,ind]*scalef
     }
   } 
+  if (type==4 && rank<ncol(X)-1) {
+    ## Fix the otherwise arbitrary rotation of the penalty null space.
+    ind <- rank + seq_len(ncol(X)-rank)
+    Xn <- X[,ind,drop=FALSE]
+    A <- cbind(colSums(Xn)/sqrt(nrow(Xn)),t(P[,ind,drop=FALSE]))
+    an <- sqrt(colSums(A^2))
+    keep <- an > max(an)*sqrt(.Machine$double.eps)
+    A <- sweep(A[,keep,drop=FALSE],2,an[keep],"/")
+    Q <- qr.Q(qr(A,tol=sqrt(.Machine$double.eps)))
+    X[,ind] <- Xn %*% Q
+    P[,ind] <- P[,ind,drop=FALSE] %*% Q
+  }
   ## unpenalized always at the end...
   list(X=X, ## transformed model matrix
        D=D, ## +ve elements on leading diagonal of penalty
@@ -2098,8 +2113,9 @@ smooth.construct.fs.smooth.spec <- function(object,data,knots) {
   ## Re-parameterize to separate out null space. It is more natural for the
   ## smoothing penalty penalized and unpenalzed spaces to be at least approximately
   ## orthogonal, given that the associated variance components are treated as
-  ## independent. This suggests using type=1 below. 
-  rp <- nat.param(object$X,object$S[[1]],rank=object$rank,type=1) ## was type=3
+  ## independent. Type 4 retains this orthogonality and fixes the null space
+  ## directions before separate penalties are applied.
+  rp <- nat.param(object$X,object$S[[1]],rank=object$rank,type=4)
   
   ## copy range penalty and create null space penalties...
   null.d <- ncol(object$X) - object$rank ## null space dim
@@ -4281,6 +4297,13 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
   sm <- smooth.construct3(object,data,knots)
   if (!is.null(attr(sm,"qrc"))) warning("smooth objects should not have a qrc attribute.")
   if (modCon==1) sm$C <- sm$Cp <- NULL ## drop any supplied constraints in favour of auto-cons
+  ## bam needs a single basis for setup, block fitting and prediction.
+  ## Absorb the prediction constraint only once, using the full QR below.
+  use.pred.con <- modCon==2 && !is.null(sm$Cp)
+  if (use.pred.con) {
+    sm$C <- sm$Cp
+    sm$Cp <- NULL
+  }
   ## add plotting indicator if not present.
   ## plot.me tells `plot.gam' whether or not to plot the term
   if (is.null(sm$plot.me)) sm$plot.me <- TRUE
@@ -4344,7 +4367,6 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
     ## conSupplied <- FALSE
     alwaysCon <- FALSE
   } else { ## sm$C supplied
-    if (modCon==2&&!is.null(sm$Cp)) sm$C <- sm$Cp ## reset fit con to predict
     if (modCon>=3) sm$Cp <- NULL ## get rid of separate predict con
     ## should supplied constraint be applied even if not needed? 
     if (is.null(attr(sm$C,"always.apply"))) alwaysCon <- FALSE else alwaysCon <- TRUE
@@ -4575,7 +4597,7 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
       if (j>0) { # there are constraints
         indi <- (1:ncol(sm$C))[colSums(sm$C)!=0] ## index of non-zero columns in C
         nx <- length(indi)
-        if (nx < ncol(sm$C)&&drop<0) { ## then some parameters are completely constraint free
+        if (nx < ncol(sm$C)&&drop<0&&!use.pred.con) { ## then some parameters are completely constraint free
           nc <- j ## number of constraints
           nz <- nx-nc   ## reduced null space dimension
           qrc <- qr(t(sm$C[,indi,drop=FALSE])) ## gives constraint null space for constrained only

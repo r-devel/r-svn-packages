@@ -15,7 +15,7 @@ mroot(A,rank=NULL,method="chol")
 to be found.}
 \item{rank}{if the rank of the matrix \code{A} is known then it should 
 be supplied. \code{NULL} or <1 imply that it should be estimated.}
-\item{method}{ \code{"chol"} to use pivoted Cholesky decompositon, 
+\item{method}{ \code{"chol"} to use pivoted Cholesky decomposition, 
 which is fast but tends to over-estimate rank. \code{"svd"} to use 
 singular value decomposition, which is slower, but is the most accurate way 
 to estimate rank.}

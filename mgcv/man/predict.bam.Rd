@@ -1,7 +1,7 @@
 \name{predict.bam}
 \alias{predict.bam}
 %- Also NEED an `\alias' for EACH other topic documented here.
-\title{Prediction from fitted Big Additive Model model}
+\title{Prediction from fitted Big Additive Model}
 \description{ In most cases essentially a wrapper for \code{\link{predict.gam}} for prediction from a 
 model fitted by \code{\link{bam}}. Can compute on a parallel cluster. For models fitted using discrete
 methods with \code{discrete=TRUE} then discrete prediction methods are used instead. 
@@ -34,7 +34,7 @@ for quantities derived from the model (e.g. derivatives of smooths), and for loo
  
 \item{type}{ When this has the value \code{"link"} (default) the linear predictor (possibly with
 associated standard errors) is returned. When \code{type="terms"} each component of the 
-linear predictor is returned seperately (possibly with standard errors): this includes 
+linear predictor is returned separately (possibly with standard errors): this includes 
 parametric model components, followed by each smooth component, but excludes
 any offset and any intercept. \code{type="iterms"} is the same, except that any standard errors 
 returned for smooth components will include the uncertainty about the intercept/overall mean.  When 
@@ -82,7 +82,7 @@ single machine). See details and example code for \code{\link{bam}}.
 
 \item{discrete}{if \code{TRUE} then discrete prediction methods used with model fitted by discrete methods. \code{FALSE} for regular prediction. See details.}
 
-\item{n.threads}{if \code{se.fit=TRUE} and discrete prediction is used then parallel computation can be used to speed up se calcualtion. This specifies number of htreads to use.}
+\item{n.threads}{if \code{se.fit=TRUE} and discrete prediction is used then parallel computation can be used to speed up se calculation. This specifies number of threads to use.}
 
 \item{gc.level}{increase from 0 to up the level of garbage collection if default does not give enough.}
 
@@ -91,7 +91,7 @@ single machine). See details and example code for \code{\link{bam}}.
 }
 
 \value{ If \code{type=="lpmatrix"} then a matrix is returned which will
-  give a vector of linear predictor values (minus any offest) at the supplied covariate
+  give a vector of linear predictor values (minus any offset) at the supplied covariate
   values, when applied to the model coefficient vector. 
 Otherwise, if \code{se.fit} is \code{TRUE} then a 2 item list is returned with items (both arrays) \code{fit}
 and \code{se.fit} containing predictions and associated standard error estimates, otherwise an 
@@ -152,7 +152,7 @@ are used within calls to smooths. See examples in \code{\link{predict.gam}}.
 \examples{
 ## for parallel computing see examples for ?bam
 
-## for general useage follow examples in ?predict.gam
+## for general usage follow examples in ?predict.gam
 
 }
 \keyword{models} \keyword{smooth} \keyword{regression}%-- one or more ..

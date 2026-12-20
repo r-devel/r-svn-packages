@@ -78,8 +78,8 @@ marginal basis. }
 
 \item{id}{A label or integer identifying this term in order to link its smoothing
           parameters to others of the same type. If two or more smooth terms have the same 
-          \code{id} then they will have the same smoothing paramsters, and, by default,
-          the same bases (first occurance defines basis type, but data from all terms 
+          \code{id} then they will have the same smoothing parameters, and, by default,
+          the same bases (first occurrence defines basis type, but data from all terms 
           used in basis construction).}
 
 \item{sp}{any supplied smoothing parameters for this term. Must be an array of the same
@@ -113,7 +113,7 @@ although they are typically not quite as nicely behaved as t.p.r.s. smooths for 
 
 It is sometimes useful to investigate smooth models with a main-effects + interactions structure, for example
 \deqn{f_1(x)  + f_2(z) + f_3(x,z)}{f_1(x)  + f_2(z) + f_3(x,z)}
-This functional ANOVA decomposition is supported by \code{ti} terms, which produce tensor product interactions from which the main effects have been excluded, under the assumption that they will be included separately. For example the \code{~ ti(x) + ti(z) + ti(x,z)} would produce the above main effects + interaction structure. This is much better than attempting the same thing with \code{s}or \code{te} terms representing the interactions (although mgcv does not forbid it). Technically \code{ti} terms are very simple: they simply construct tensor product bases from marginal smooths to which identifiability constraints (usually sum-to-zero) have already been applied: correct nesting is then automatic (as with all interactions in a GLM framework). See Wood (2017, section 5.6.3).
+This functional ANOVA decomposition is supported by \code{ti} terms, which produce tensor product interactions from which the main effects have been excluded, under the assumption that they will be included separately. For example the \code{~ ti(x) + ti(z) + ti(x,z)} would produce the above main effects + interaction structure. This is much better than attempting the same thing with \code{s} or \code{te} terms representing the interactions (although mgcv does not forbid it). Technically \code{ti} terms are very simple: they simply construct tensor product bases from marginal smooths to which identifiability constraints (usually sum-to-zero) have already been applied: correct nesting is then automatic (as with all interactions in a GLM framework). See Wood (2017, section 5.6.3).
 
 The `normal parameterization' (\code{np=TRUE}) re-parameterizes the marginal
 smooths of a tensor product smooth so that the parameters are function values
@@ -159,7 +159,7 @@ be ignored, \code{FALSE}, otherwise. }
 \item{mp}{\code{TRUE} is multiple penalties are to be used (default).}
 
 \item{np}{\code{TRUE} to re-parameterize 1-D marginal smooths in terms of function
-values (defualt).}
+values (default).}
 
 \item{id}{the \code{id} argument supplied to \code{te}.}
 
@@ -187,7 +187,7 @@ and Hall/CRC Press. \doi{10.1201/9781315370279}
 
 \examples{
 
-# following shows how tensor pruduct deals nicely with 
+# following shows how tensor product deals nicely with 
 # badly scaled covariates (range of x 5\% of range of z )
 require(mgcv)
 test1 <- function(x,z,sx=0.3,sz=0.4) { 

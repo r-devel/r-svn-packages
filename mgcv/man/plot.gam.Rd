@@ -37,7 +37,7 @@ estimates fixed (i.e. the estimates for the term plus the residuals).}
         1-d plots corresponding to 95\% confidence limits.
         For 2-d plots, surfaces corresponding to lower and upper
 	limits of 68\% confidence intervals are contoured
-	and overlayed on the contour plot for the estimate. If one or more
+	and overlaid on the contour plot for the estimate. If one or more
         numbers (between 0 and 1) are supplied then these are the confidence
 	level used whatever the dimension. Currently scheme 2 uses 2 levels.
 	Any value 1 or above resets to \code{TRUE}, failing which any value 0 or below rests to \code{FALSE}.  }
@@ -140,7 +140,7 @@ the plot is something like \code{s(var1,var2,edf)}, indicating the
 variables of which the term is a function, and the estimated degrees of
 freedom for the term. When \code{se=TRUE}, estimator variability is shown by overlaying
 contour plots for 68\% confidence limits. If \code{se} is a positive number in (0,1) then contour plots
-are at the estimate and confidence limits at the giuven level. Contour levels are chosen to try and ensure reasonable
+are at the estimate and confidence limits at the given level. Contour levels are chosen to try and ensure reasonable
 separation of the contours of the different plots, but this is not
 always easy to achieve. Note that these plots can not be modified to the same extent as the other plot. 
    
@@ -159,7 +159,7 @@ although each smooth is shown centred, the confidence bands are obtained as if e
 constrained to have average 0, (average taken over the covariate values), except for the smooth concerned. This seems to correspond more closely to how most users interpret componentwise intervals in practice, and also results in intervals with
 close to nominal (frequentist) coverage probabilities by an extension of Nychka's (1988) results presented in Marra and Wood (2012). There are two possible variants of this approach. In the default variant the extra uncertainty is in the mean of all other terms in the model (fixed and random, including uncentred smooths). Alternatively, if \code{seWithMean=2} then only the uncertainty in parametric fixed effects is included in the extra uncertainty (this latter option actually tends to lead to wider intervals when the model contains random effects).
 
-Several smooth plots methods using \code{\link{image}} will accept an \code{hcolors} argument, which can be anything documented in \code{\link{heat.colors}} (in which case something like \code{hcolors=rainbow(50)} is appropriate), or the \code{\link{grey}} function (in which case somthing like \code{hcolors=grey(0:50/50)} is needed). Another option is \code{contour.col} which will set the contour colour for some plots. These options are useful for producing grey scale pictures instead of colour.
+Several smooth plots methods using \code{\link{image}} will accept an \code{hcolors} argument, which can be anything documented in \code{\link{heat.colors}} (in which case something like \code{hcolors=rainbow(50)} is appropriate), or the \code{\link{grey}} function (in which case something like \code{hcolors=grey(0:50/50)} is needed). Another option is \code{contour.col} which will set the contour colour for some plots. These options are useful for producing grey scale pictures instead of colour.
 
 Sometimes you may want a small change to a default plot, and the arguments to \code{plot.gam} just won't let you do it. 
 In this case, the quickest option is sometimes to clone the \code{smooth.construct} and \code{Predict.matrix} methods for 

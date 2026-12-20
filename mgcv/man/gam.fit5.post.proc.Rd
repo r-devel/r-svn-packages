@@ -21,14 +21,14 @@ gam.fit5.post.proc(object, Sl, L, lsp0, S, off, gamma)
 \item{gamma}{parameter for increasing model smoothness in fitting.}
 }
 \value{
-A list containing: \itemize{
-         \item{\code{R}: unpivoted Choleski of estimated expected hessian of log-likelihood. }
-         \item{\code{Vb}: the Bayesian covariance matrix of the model parameters. }
-         \item{\code{Ve}: "frequentist" alternative to \code{Vb}. }
-         \item{\code{Vc}: corrected covariance matrix. }
-         \item{\code{F}: matrix of effective degrees of freedom (EDF). }
-         \item{\code{edf}:  \code{diag(F)}. }
-         \item{\code{edf2}:  \code{diag(2F-FF)}. } 
+A list containing: \describe{
+         \item{\code{R}}{unpivoted Choleski of estimated expected hessian of log-likelihood. }
+         \item{\code{Vb}}{the Bayesian covariance matrix of the model parameters. }
+         \item{\code{Ve}}{"frequentist" alternative to \code{Vb}. }
+         \item{\code{Vc}}{corrected covariance matrix. }
+         \item{\code{F}}{matrix of effective degrees of freedom (EDF). }
+         \item{\code{edf}}{\code{diag(F)}. }
+         \item{\code{edf2}}{\code{diag(2F-FF)}. } 
                          }
 }
 \description{

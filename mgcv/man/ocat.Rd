@@ -19,7 +19,7 @@ ocat(theta=NULL,link="identity",R=NULL)
 
 \item{link}{The link function: only \code{"identity"} allowed at present (possibly for ever).}
 
-\item{R}{the number of catergories.}
+\item{R}{the number of categories.}
 
 }
 \value{

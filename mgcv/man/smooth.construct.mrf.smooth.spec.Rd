@@ -37,7 +37,7 @@ to the predictions for the areas listed in \code{data}.
 
 \details{A Markov random field smooth over a set of discrete areas is defined using a set of area labels, and 
 a neighbourhood structure for the areas. The covariate of the smooth is the vector of area labels 
-corresponding to each obervation. This covariate should be a factor, or capable of being coerced to a factor.
+corresponding to each observation. This covariate should be a factor, or capable of being coerced to a factor.
 
 The neighbourhood structure is supplied in the \code{xt} argument to \code{s}. This must contain at least one of 
 the elements \code{polys}, \code{nb} or \code{penalty}. 
@@ -57,7 +57,7 @@ the elements \code{polys}, \code{nb} or \code{penalty}.
              Plotting of the smooth is not possible without a \code{polys} object.
 
              If \code{polys} is the only element of \code{xt} provided, then the neighbourhood structure is 
-             computed from it automatically. To count as neigbours, polygons must exactly share one of more 
+             computed from it automatically. To count as neighbours, polygons must exactly share one or more 
              vertices.
       }
 \item{nb}{is a named list defining the neighbourhood structure. \code{names(nb)} must correspond to the 
@@ -68,7 +68,7 @@ the elements \code{polys}, \code{nb} or \code{penalty}.
 	  converted to the arrays of numeric indices internally. 
 
           If no \code{penalty} is provided then it is computed automatically from this list. The ith row of 
-          the penalty matrix will be zero everwhere, except in the ith column, which will contain the number 
+          the penalty matrix will be zero everywhere, except in the ith column, which will contain the number 
           of neighbours of the ith geographic area, and the columns corresponding to those geographic 
           neighbours, which will each contain -1.  
          }

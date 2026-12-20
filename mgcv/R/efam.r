@@ -382,7 +382,7 @@ cpois <- function (link = "log") {
       
       ii <- which(yat == Inf) ## right censored
       if (length(ii)) d[ii] <- -2*ppois(y[ii],mu[ii],lower.tail=FALSE,log.p=TRUE)
-      d
+      d*wt ## prior weights scale each contribution
     } ## dev.resids cpois
     
     Dd <- function(y, mu, theta, wt, level=0) {
@@ -436,9 +436,13 @@ cpois <- function (link = "log") {
         } 
       } ## lt TRUE/FALSE
       
-      r <- list(Dmu=-2*(f1-1),Dmu2=-2*(f2-f1^2)); r$EDmu2 = r$Dmu2
-      if (level>0) r$Dmu3 <-  -2*(f3 - 3*f1*f2 + 2*f1^3)
-      if (level>1) r$Dmu4 <- -2*(f4 - 4*f3*f1 + 12*f1^2*f2 - 3*f2^2 - 6*f1^4)
+      r <- list(Dmu=-2*wt*(f1-1),Dmu2=-2*wt*(f2-f1^2)); r$EDmu2 = r$Dmu2
+      ## Use expected Poisson curvature for exact counts, including left censoring
+      ## below 1. The observed curvature vanishes at zero counts.
+      ii <- c(iu, il[y[il] < 1])
+      if (length(ii)) r$EDmu2[ii] <- (2*wt/mu)[ii]
+      if (level>0) r$Dmu3 <-  -2*wt*(f3 - 3*f1*f2 + 2*f1^3)
+      if (level>1) r$Dmu4 <- -2*wt*(f4 - 4*f3*f1 + 12*f1^2*f2 - 3*f2^2 - 6*f1^4)
       r
     } ## Dd cpois
 
@@ -461,7 +465,7 @@ cpois <- function (link = "log") {
         if (length(ii)) d[ii] <- ppois(y[ii],mu[ii],log.p=TRUE)
         ii <- which(yat == Inf) ## right censored
         if (length(ii)) d[ii] <- ppois(y[ii],mu[ii],lower.tail=FALSE,log.p=TRUE)
-        -2*sum(d) ## -2*log likelihood
+        -2*sum(d*wt) ## -2*log likelihood
     } ## AIC cpois
     
     ls <- function(y,w,theta,scale) {
@@ -484,7 +488,7 @@ cpois <- function (link = "log") {
 	  #log(ppois(y1,mus)-ppois(y0,mus))  ## log saturated likelihood
        }
        ## right or left censored saturated log likelihoods are zero.
-       list(ls=sum(d), ## saturated log likelihood
+       list(ls=sum(d*w), ## saturated log likelihood
             lsth1=0, ## first deriv vector w.r.t theta - last element relates to scale, if free
 	    LSTH1=matrix(d1,ncol=1),
             lsth2=0) ## Hessian w.r.t. theta, last row/col relates to scale, if free
@@ -744,8 +748,8 @@ cnorm <- function (theta = NULL, link = "identity") {
   if (!is.null(theta)) {
       if (length(theta)!=1) stop("theta should be length 1")
       if (theta<=0) { ## treat theta[1] as initial
-        iniTheta <- theta
 	if (theta<0) theta <- log(-theta)
+        iniTheta <- theta
       } else {  
         iniTheta <- log(theta) ## fixed theta supplied
         n.theta <- 0 ## signal that there are no theta parameters to estimate
@@ -1065,27 +1069,10 @@ cnorm <- function (theta = NULL, link = "identity") {
       r
     } ## Dd cnorm
 
-    aic <- function(y, mu, theta=NULL, wt, dev) { ## bcg AIC
-      ## basically a clone of dev.resids + sum, but without ls component.
-
-      if (is.null(theta)) theta <- get(".Theta")
-      th <- theta - log(wt)/2
-
-      yat <- attr(y,"censor")
-      if (is.null(yat)) yat <- y
-      ii <- which(yat==y) ## uncensored observations
-      d <- rep(0,length(y))
-      if (length(ii)) d[ii] <- -2*dnorm((y[ii]-mu[ii])*exp(-th[ii]),log=TRUE)
-      ii <- which(is.finite(yat)&yat!=y) ## interval censored
-      if (length(ii)) {
-        y1 <- pmax(yat[ii],y[ii]); y0 <- pmin(yat[ii],y[ii])
-        d[ii] <- -2*dpnorm((y0-mu[ii])*exp(-th[ii]),(y1-mu[ii])*exp(-th[ii]),log.p=TRUE)
-      }
-      ii <- which(yat <= 0) ## left censored
-      if (length(ii)) d[ii] <- -2*pnorm((y[ii]-mu[ii])*exp(-th[ii]),log.p=TRUE)
-      ii <- which(yat == Inf) ## right censored
-      if (length(ii)) d[ii] <- -2*pnorm(-(y[ii]-mu[ii])*exp(-th[ii]),log.p=TRUE)
-      sum(d) ## -2*log likelihood
+    aic <- function(y, mu, theta=NULL, wt, dev) { ## cnorm AIC
+      ## -2 log likelihood: the deviance less twice the saturated log likelihood
+      if (is.null(theta)) theta <- getTheta()
+      sum(dev.resids(y,mu,wt,theta)) - 2*ls(y,wt,theta,1)$ls
     } ## AIC cnorm
 
     ls <- function(y,w,theta,scale) {
@@ -1152,7 +1139,7 @@ cnorm <- function (theta = NULL, link = "identity") {
       y
     } ## subsety
 
-    environment(dev.resids) <- environment(aic) <- environment(getTheta) <- 
+    environment(dev.resids) <- environment(getTheta) <- 
     environment(rd)<- environment(qf)<- environment(putTheta) <- env
     structure(list(family = "cnorm", link = linktemp, linkfun = stats$linkfun,
         linkinv = stats$linkinv, dev.resids = dev.resids,Dd=Dd,subsety=subsety,#variance=variance,
@@ -1489,10 +1476,10 @@ bcg <- function (theta = NULL, link = "identity") {
   if (!is.null(theta)) {
       if (length(theta)!=2) stop("theta should be length 2")
       if (theta[2]<=0) { ## treat theta[1] as initial
-        iniTheta <- theta
 	if (theta[2]<0) theta[2] <- log(-theta[2])
+        iniTheta <- theta
       } else {  
-        iniTheta <- c(theta[1],log(theta)) ## fixed theta supplied
+        iniTheta <- c(theta[1],log(theta[2])) ## fixed theta supplied
         n.theta <- 0 ## signal that there are no theta parameters to estimate
       } 
   } else iniTheta <- c(1,0) ## inital working theta value
@@ -1519,15 +1506,14 @@ bcg <- function (theta = NULL, link = "identity") {
 
         ii <- nina & abs(l)<1e-7
         if (any(ii)) {
-          ylly <- y[ii]^l[ii]*logy[ii]
-          yl2 <- ylly*logy[ii]
-          z[ii] <- ylly - yl2*l[ii]/2 + yl2*logy[ii]*l[ii]^2/6 
+          yl2 <- ylly[ii]*logy[ii]
+          z[ii] <- ylly[ii] - yl2*l[ii]/2 + yl2*logy[ii]*l[ii]^2/6 
         }
         ii <- !ii & nina
 	if (any(ii)) z[ii] <- (y[ii]^l[ii]-1)/l[ii]
 
         ii <- nina & ((y == Inf & l < 0)|(y==0&l>0)) 
-	if (any(ii)) z[ii] -1/l[ii]
+	if (any(ii)) z[ii] <- -1/l[ii]
 	z[nina & y == Inf & l>=0] <- Inf
 	z[nina & y==0 & l<=0 ] <- -Inf
         z
@@ -1603,15 +1589,14 @@ bcg <- function (theta = NULL, link = "identity") {
 
         ii <- nina & abs(l)<1e-7
         if (any(ii)) {
-          ylly <- y[ii]^l[ii]*logy[ii]
-          yl2 <- ylly*logy[ii]
-          z[ii] <- ylly - yl2*l[ii]/2 + yl2*logy[ii]*l[ii]^2/6 
+          yl2 <- ylly[ii]*logy[ii]
+          z[ii] <- ylly[ii] - yl2*l[ii]/2 + yl2*logy[ii]*l[ii]^2/6 
         }
         ii <- !ii & nina
 	if (any(ii)) z[ii] <- (y[ii]^l[ii]-1)/l[ii]
 
         ii <- nina & ((y == Inf & l < 0)|(y==0&l>0)) 
-	if (any(ii)) z[ii] -1/l[ii]
+	if (any(ii)) z[ii] <- -1/l[ii]
 	z[nina & y == Inf & l>=0] <- Inf
 	z[nina & y==0 & l<=0 ] <- -Inf
 	
@@ -2028,48 +2013,9 @@ bcg <- function (theta = NULL, link = "identity") {
     } ## Dd bcg
 
     aic <- function(y, mu, theta=NULL, wt, dev) { ## bcg AIC
-      ## basically a clone of dev.resids + sum, but without ls component.
-      bc <- function(y,l,deriv=0) { ## Box-Cox - surely overkill for this
-	logy <- ylly <- z <- y; nina <- !is.na(z)
-	if (length(l)==1) l <- rep(l,length(z))
-        z1 <- z2 <- rep(NA,length(z))
-        logy[nina] <- log(y[nina])
-	ylly[nina] <- logy[nina]*y[nina]^l[nina]
-
-        ii <- nina & abs(l)<1e-7
-        if (any(ii)) {
-          ylly <- y[ii]^l[ii]*logy[ii]
-          yl2 <- ylly*logy[ii]
-          z[ii] <- ylly - yl2*l[ii]/2 + yl2*logy[ii]*l[ii]^2/6 
-        }
-        ii <- !ii & nina
-	if (any(ii)) z[ii] <- (y[ii]^l[ii]-1)/l[ii]
-
-        ii <- nina & ((y == Inf & l < 0)|(y==0&l>0)) 
-	if (any(ii)) z[ii] -1/l[ii]
-	z[nina & y == Inf & l>=0] <- Inf
-	z[nina & y==0 & l<=0 ] <- -Inf
-        z
-      } ## bc
-
-      if (is.null(theta)) theta <- get(".Theta")
-      th <- theta[2] - log(wt)/2
-      la <- theta[1]
-      yat <- attr(y,"censor")
-      if (is.null(yat)) yat <- y
-      ii <- which(yat==y) ## uncensored observations
-      d <- rep(0,length(y))
-      if (length(ii)) d[ii] <- -2*dnorm((bc(y[ii],la)-mu[ii])*exp(-th[ii]),log=TRUE)
-      ii <- which(is.finite(yat)&yat>0&yat!=y) ## interval censored
-      if (length(ii)) {
-        y1 <- pmax(yat[ii],y[ii]); y0 <- pmin(yat[ii],y[ii])
-        d[ii] <- -2*dpnorm((bc(y0,la)-mu[ii])*exp(-th[ii]),(bc(y1,la)-mu[ii])*exp(-th[ii]),log.p=TRUE)
-      }
-      ii <- which(yat <=0) ## left censored
-      if (length(ii)) d[ii] <- -2*pnorm((bc(y[ii],la)-mu[ii])*exp(-th[ii]),log.p=TRUE)
-      ii <- which(yat == Inf) ## right censored
-      if (length(ii)) d[ii] <- -2*pnorm(-(bc(y[ii],la)-mu[ii])*exp(-th[ii]),log.p=TRUE)
-      sum(d) ## -2*log likelihood
+      ## -2 log likelihood: the deviance less twice the saturated log likelihood
+      if (is.null(theta)) theta <- getTheta()
+      sum(dev.resids(y,mu,wt,theta)) - 2*ls(y,wt,theta,1)$ls
     } ## AIC bcg
 
     ls <- function(y,w,theta,scale) {
@@ -2084,15 +2030,14 @@ bcg <- function (theta = NULL, link = "identity") {
 
         ii <- nina & abs(l)<1e-7
         if (any(ii)) {
-          ylly <- y[ii]^l[ii]*logy[ii]
-          yl2 <- ylly*logy[ii]
-          z[ii] <- ylly - yl2*l[ii]/2 + yl2*logy[ii]*l[ii]^2/6 
+          yl2 <- ylly[ii]*logy[ii]
+          z[ii] <- ylly[ii] - yl2*l[ii]/2 + yl2*logy[ii]*l[ii]^2/6 
         }
         ii <- !ii & nina
 	if (any(ii)) z[ii] <- (y[ii]^l[ii]-1)/l[ii]
 
         ii <- nina & ((y == Inf & l < 0)|(y<=0&l>0)) 
-	if (any(ii)) z[ii] -1/l[ii]
+	if (any(ii)) z[ii] <- -1/l[ii]
 	z[nina & y == Inf & l>=0] <- Inf
 	z[nina & y<=0 & l<=0 ] <- -Inf
         z
@@ -2159,7 +2104,7 @@ bcg <- function (theta = NULL, link = "identity") {
       y
     } ## subsety
 
-    environment(dev.resids) <- environment(aic) <- environment(getTheta) <- 
+    environment(dev.resids) <- environment(getTheta) <- 
     environment(rd)<- environment(qf)<- environment(putTheta) <- env
     structure(list(family = "bcg", link = linktemp, linkfun = stats$linkfun,
         linkinv = stats$linkinv, dev.resids = dev.resids,Dd=Dd,subsety=subsety,#variance=variance,
@@ -2175,7 +2120,7 @@ bcg <- function (theta = NULL, link = "identity") {
 #################################################
     log1pexp <- function(x) { ## compute log(1+e^x) safely
       result <- x
-      ii <- which(x<=37); result[ii] <- exp(x[ii])
+      ii <- which(x <= -37); result[ii] <- exp(x[ii])
       ii <- which(-37<x & x<=18); result[ii] <- log1p(exp(x[ii]))
       ii <- which(18<x & x<=33.3); result[ii] <- x[ii]+exp(-x[ii])
       return(result)
@@ -2233,7 +2178,7 @@ clog <- function(theta=NULL, link="identity") {
   dev.resids <- function(y, mu, wt, theta=NULL) {
     log1pexp <- function(x) { ## compute log(1+e^x) safely
       result <- x
-      ii <- which(x<=37); result[ii] <- exp(x[ii])
+      ii <- which(x <= -37); result[ii] <- exp(x[ii])
       ii <- which(-37<x & x<=18); result[ii] <- log1p(exp(x[ii]))
       ii <- which(18<x & x<=33.3); result[ii] <- x[ii]+exp(-x[ii])
       return(result)
@@ -2459,66 +2404,17 @@ clog <- function(theta=NULL, link="identity") {
   } ## Dd clog
 
   # akaike information criterion
-  aic <- function(y, mu, theta=NULL, wt, dev) {
-    log1pexp <- function(x) { ## compute log(1+e^x) safely
-      result <- x
-      ii <- which(x<=37); result[ii] <- exp(x[ii])
-      ii <- which(-37<x & x<=18); result[ii] <- log1p(exp(x[ii]))
-      ii <- which(18<x & x<=33.3); result[ii] <- x[ii]+exp(-x[ii])
-      return(result)
-    } # log1pexp
-
-    log1mexp <- function(a) { ## compute log(1-e^(-a)) safely
-      result <- numeric(length(a))
-      ii <- which(0<a & a<=log(2)); result[ii] <- log(-expm1(-a[ii]))
-      ii <- which(a>log(2)); result[ii] <- log1p(-exp(-a[ii]))
-      return(result)
-    } # log1mexp
-    if (is.null(theta)) theta <- get(".Theta")
-    th <- theta-0.5*log(wt)
-    yat <- attr(y,"censor")
-    if (is.null(yat)) yat <- y
-    a <- rep(0,length(y))
-
-    # get indices
-    iu <- which(yat==y) # uncensored
-    ii <- which(is.finite(yat*y) & yat!=y) # interval censored
-    il <- which(yat==-Inf) # left censored
-    ir <- which(yat==Inf) # right censored
-
-    # uncensored
-    if (length(iu)) {
-      si <- exp(theta)/sqrt(wt[iu])
-      lm <- -log1p(si-1)-2*log(2)
-      a[iu] <- -2*lm+2*th[iu]
-    }
-
-    # interval censored
-    if (length(ii)) {
-      si <- exp(theta)/sqrt(wt[ii])
-      yl <- pmin(y[ii], yat[ii])
-      yr <- pmax(y[ii], yat[ii])
-      lm <- ((yr-yl)/(2*si))+log1mexp((yr-yl)/(2*si))-log1pexp((yr-yl)/(2*si))
-      a[ii] <- -2*lm+2*th[ii]
-    }
-
-    # left censored
-    if (length(il)) {
-      a[il] <- 2*th[il]
-    }
-
-    # right censored
-    if (length(ir)) {
-      a[ir] <- 2*th[ir]
-    }
-    return(sum(a))
+  aic <- function(y, mu, theta=NULL, wt, dev) { ## clog AIC
+    ## -2 log likelihood: the deviance less twice the saturated log likelihood
+    if (is.null(theta)) theta <- getTheta()
+    sum(dev.resids(y,mu,wt,theta)) - 2*ls(y,wt,theta,1)$ls
   } ## AIC clog
 
   # saturated log likelihood
   ls <- function(y, w, theta, scale) {
     log1pexp <- function(x) { ## compute log(1+e^x) safely
       result <- x
-      ii <- which(x<=37); result[ii] <- exp(x[ii])
+      ii <- which(x <= -37); result[ii] <- exp(x[ii])
       ii <- which(-37<x & x<=18); result[ii] <- log1p(exp(x[ii]))
       ii <- which(18<x & x<=33.3); result[ii] <- x[ii]+exp(-x[ii])
       return(result)
@@ -2600,7 +2496,7 @@ clog <- function(theta=NULL, link="identity") {
     y
   } ## subsety
 
-  environment(dev.resids) <- environment(aic) <- environment(getTheta) <-
+  environment(dev.resids) <- environment(getTheta) <-
     environment(rd) <- environment(qf) <- environment(putTheta) <- env
 
   structure(list(family="clog", link=linktemp, linkfun=stats$linkfun,

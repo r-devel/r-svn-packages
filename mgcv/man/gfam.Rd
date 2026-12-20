@@ -50,7 +50,7 @@ library(mgcv)
 ## a mixed family simulator function to play with...
 sim.gfam <- function(dist,n=400) {
 ## dist can be norm, pois, gamma, binom, nbinom, tw, ocat (R assumed 4)
-## links used are identitiy, log or logit.
+## links used are identity, log or logit.
   dat <- gamSim(1,n=n,verbose=FALSE)
   nf <- length(dist) ## how many families
   fin <- c(1:nf,sample(1:nf,n-nf,replace=TRUE)) ## family index

@@ -96,7 +96,7 @@ estimation of smoothing parameters. The items are: \code{full.rank}, The apparen
 constraints; \code{rank}, The numerical rank of the problem;
  \code{fully.converged}, \code{TRUE} is multiple GCV/UBRE converged by meeting 
 convergence criteria and \code{FALSE} if method stopped with a steepest descent step 
-failure; \code{hess.pos.def}Was the hessian of the GCV/UBRE score positive definite at 
+failure; \code{hess.pos.def} Was the hessian of the GCV/UBRE score positive definite at 
 smoothing parameter estimation convergence?; \code{iter} How many iterations were required to find the smoothing parameters?
 \code{score.calls}, and how many times did the GCV/UBRE score have to be
 evaluated?; \code{rms.grad}, root mean square of the gradient of the GCV/UBRE score at 
@@ -176,7 +176,7 @@ useful for CI's as smooths are usually biased.}
 
 \item{Vp}{estimated covariance matrix for the parameters. This is a Bayesian
 posterior covariance matrix that results from adopting a particular Bayesian
-model of the smoothing process. Paricularly useful for creating
+model of the smoothing process. Particularly useful for creating
 credible/confidence intervals.}
 
 \item{Vc}{Under ML or REML smoothing parameter estimation it is possible to correct the covariance

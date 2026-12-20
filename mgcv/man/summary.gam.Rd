@@ -65,7 +65,7 @@ In simulations the p-values have best behaviour under ML smoothness selection, w
 By default the p-values for parametric model terms are also based on Wald tests using the Bayesian 
 covariance matrix for the coefficients. This is appropriate when there are "re" terms present, and is 
 otherwise rather similar to the results using the frequentist covariance matrix (\code{freq=TRUE}), since 
-the parametric terms themselves are usually unpenalized. Default P-values for parameteric terms that are 
+the parametric terms themselves are usually unpenalized. Default P-values for parametric terms that are 
 penalized using the \code{paraPen} argument will not be good. However if such terms represent conventional 
 random effects with full rank penalties, then setting \code{freq=TRUE} is appropriate. 
 

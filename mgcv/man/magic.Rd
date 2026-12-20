@@ -35,7 +35,7 @@ Any \code{sp} values that are negative are autoinitialized, otherwise they are t
 starting values. A supplied starting value will be reset to a default starting value if the
 gradient of the GCV/UBRE score is too small at the supplied value.  }
  
-\item{S}{ is a list of of penalty matrices. \code{S[[i]]} is the ith penalty matrix, but note
+\item{S}{ is a list of penalty matrices. \code{S[[i]]} is the ith penalty matrix, but note
 that it is not stored as a full matrix, but rather as the smallest square matrix including all 
 the non-zero elements of the penalty matrix. Element 1,1 of \code{S[[i]]}  occupies 
 element \code{off[i]}, \code{off[i]} of the ith penalty matrix. Each \code{S[[i]]} must be 
@@ -46,7 +46,7 @@ parameters to be estimated. }
 penalized by the penalty involving \code{S[[i]]}.}
 
 \item{L}{is a matrix mapping \code{log(sp)} to the log smoothing parameters that actually multiply the
-penalties defined by the elemts of \code{S}. Taken as the identity, if \code{NULL}. See above under \code{sp}.}
+penalties defined by the elements of \code{S}. Taken as the identity, if \code{NULL}. See above under \code{sp}.}
 
 \item{lsp0}{If \code{L} is not \code{NULL} this is a vector of constants in
 the linear transformation from \code{log(sp)} to the actual log smoothing
@@ -101,7 +101,7 @@ the  problem is set to zero.}
 
 \item{extra.rss}{is a constant to be added to the residual sum of squares
 (squared norm) term in the calculation of the GCV, UBRE and scale parameter
-estimate. In conjuction with \code{n.score}, this is useful for certain methods for dealing with very large data
+estimate. In conjunction with \code{n.score}, this is useful for certain methods for dealing with very large data
 sets.}
 
 \item{n.score}{number to use as the number of data in GCV/UBRE score
@@ -149,7 +149,7 @@ Because the GCV/UBRE scores are flat w.r.t. very large or very small \eqn{\theta
 it's important to get good starting parameters, and to be careful not to step into a flat region
 of the smoothing parameter space. For this reason the algorithm rescales any Newton step that 
 would result in a \eqn{log(\theta_i)}{log(theta_i)} change of more than 5. Newton steps are 
-only used if the Hessian of the GCV/UBRE is postive definite, otherwise steepest descent is 
+only used if the Hessian of the GCV/UBRE is positive definite, otherwise steepest descent is 
 used. Similarly steepest descent is used if the Newton step has to be contracted too far 
 (indicating that the quadratic model underlying Newton is poor). All initial steepest descent 
 steps are scaled so that their largest component is 1. However a step is calculated, 
@@ -175,13 +175,13 @@ The method is coded in \code{C} with matrix factorizations performed using LINPA
 \code{S} (same as \code{sp} if \code{L} was \code{NULL}). This is \code{exp(L\%*\%log(sp))}.}
 
 \item{rV}{a factored form of the parameter covariance matrix. The (Bayesian)  covariance
-matrix of the parametes \code{b} is given by \code{rV\%*\%t(rV)*scale}. }
+matrix of the parameters \code{b} is given by \code{rV\%*\%t(rV)*scale}. }
 
 \item{gcv.info}{is a list of information about the performance of the method with the following elements:
 \describe{
 \item{full.rank}{The apparent rank of the problem: number of parameters less number of equality constraints.}
 \item{rank}{The estimated actual rank of the problem (at the final iteration of the method).}
-\item{fully.converged}{is \code{TRUE} if the method converged by satisfying the convergence criteria, and \code{FALSE} if it coverged 
+\item{fully.converged}{is \code{TRUE} if the method converged by satisfying the convergence criteria, and \code{FALSE} if it converged 
 by failing to decrease the score along the search direction.}
 \item{hess.pos.def}{is \code{TRUE} if the hessian of the UBRE or GCV score was positive definite at convergence.}
 \item{iter}{is the number of Newton/Steepest descent iterations taken.}

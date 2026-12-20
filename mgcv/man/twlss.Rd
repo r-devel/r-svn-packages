@@ -10,7 +10,7 @@ twlss(link=list("log","identity","identity"),a=1.01,b=1.99)
 }
 \arguments{
 
-\item{link}{The link function list: currently no choise.}
+\item{link}{The link function list: currently no choice.}
 
 \item{a}{lower limit on the power parameter relating variance to mean.}
 

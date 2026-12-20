@@ -7,7 +7,7 @@ control of the numerical options for fitting a GAM.
 Typically users will want to modify the defaults if model fitting fails to
 converge, or if the warnings are generated which suggest a 
 loss of numerical stability during fitting.  To change the default
-choise of fitting method, see \code{\link{gam}} arguments \code{method} and \code{optimizer}.
+choice of fitting method, see \code{\link{gam}} arguments \code{method} and \code{optimizer}.
 }
 \usage{
 gam.control(nthreads=1,ncv.threads=1,irls.reg=0.0,epsilon = 1e-07,
@@ -23,7 +23,7 @@ gam.control(nthreads=1,ncv.threads=1,irls.reg=0.0,epsilon = 1e-07,
 parallelization in the C code if your R installation supports openMP, and \code{nthreads} is set to 
 more than 1. Note that it is usually better to use the number of physical cores here, rather than the 
 number of hyper-threading cores.}
-\item{ncv.threads}{The computations for neighbourhood cross-validation (NCV) typically scale better than the rest of the GAM computations and are worth parallelizing. \code{ncv.threads} allows you to set the number of theads to use separately. 
+\item{ncv.threads}{The computations for neighbourhood cross-validation (NCV) typically scale better than the rest of the GAM computations and are worth parallelizing. \code{ncv.threads} allows you to set the number of threads to use separately. 
 }
 \item{irls.reg}{For most models this should be 0. The iteratively re-weighted least squares method
 by which GAMs are fitted  can fail to converge in some circumstances. For example, data with many zeroes can cause 
@@ -34,7 +34,7 @@ In such circumstances it is possible to apply a ridge regression penalty to the 
 \code{irls.reg} is the size of the penalty.
 }
 
-\item{epsilon}{This is used for judging conversion of the GLM IRLS loop in
+\item{epsilon}{This is used for judging convergence of the GLM IRLS loop in
 \code{\link{gam.fit3}}.}
 
 \item{maxit}{Maximum number of IRLS iterations to perform.}
@@ -61,7 +61,7 @@ is used for outer estimation of smoothing parameters (not default). See details.
 \item{newton}{list of control parameters to pass to default Newton optimizer
 used for outer estimation of log smoothing parameters. See details.}
 
-%- \item{outerPIsteps}{The number of performance interation steps used to
+%- \item{outerPIsteps}{The number of performance iteration steps used to
 %- initialize outer iteration.}
 
 \item{idLinksBases}{If smooth terms have their smoothing parameters linked via 
@@ -72,8 +72,8 @@ case).}
 
 \item{scalePenalty}{\code{\link{gamm}} is somewhat sensitive to the absolute scaling 
 of the penalty matrices of a smooth relative to its model matrix. This option rescales 
-the penalty matrices to accomodate this problem. Probably should be set to \code{FALSE} 
-if you are linking smoothing parameters but have set \code{idLinkBases} to \code{FALSE}.}
+the penalty matrices to accommodate this problem. Probably should be set to \code{FALSE} 
+if you are linking smoothing parameters but have set \code{idLinksBases} to \code{FALSE}.}
 
 \item{efs.lspmax}{maximum log smoothing parameters to allow under extended Fellner Schall
 smoothing parameter optimization.}

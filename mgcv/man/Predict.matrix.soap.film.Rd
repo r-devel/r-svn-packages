@@ -19,7 +19,7 @@ the smooth.  This is the \code{\link{Predict.matrix}} method function required b
 
 \item{object}{A class \code{"soap.film"}, \code{"sf.wiggly"} or \code{"sf.film"} object.}
 
-\item{data}{A list list or data frame containing the arguments of the smooth
+\item{data}{A list or data frame containing the arguments of the smooth
 at which predictions are required.}
 
 }

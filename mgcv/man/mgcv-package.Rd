@@ -31,7 +31,7 @@ within a \code{gam} model formula, isotropic smooths of any number of predictors
 \code{\link{s}} terms, while scale invariant smooths of any number of
 predictors can be specified using \code{\link{te}},  \code{\link{ti}} or \code{\link{t2}}  terms. 
 \code{\link{smooth.terms}} provides an 
-overview of the built in smooth classes, and \code{\link{random.effects}} should be refered to for an overview 
+overview of the built in smooth classes, and \code{\link{random.effects}} should be referred to for an overview 
 of random effects terms (see also \code{\link{mrf}} for Markov random fields). Estimation is by
 penalized likelihood or quasi-likelihood maximization, with smoothness
 selection by GCV, GACV, gAIC/UBRE, \code{\link{NCV}} or (RE)ML. See \code{\link{gam}}, \code{\link{gam.models}}, 
@@ -69,7 +69,7 @@ can fit models to data with a known correlation structure.
 
 Some underlying GAM fitting methods are available as low level fitting
 functions: see \code{\link{magic}}. But there is little functionality 
-that can not be more conventiently accessed via \code{\link{gam}} . 
+that can not be more conveniently accessed via \code{\link{gam}} . 
 Penalized weighted least squares with linear equality and inequality constraints is provided by 
 \code{\link{pcls}}.
 

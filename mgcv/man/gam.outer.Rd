@@ -37,7 +37,7 @@ gam.outer(lsp,fscale,family,control,method,optimizer,
 
 \item{optimizer}{The argument to \code{\link{gam}} defining the numerical optimization method to use. }
 
-\item{criterion}{Which smoothness selction criterion to use. One of \code{"UBRE"},
+\item{criterion}{Which smoothness selection criterion to use. One of \code{"UBRE"},
 \code{"GCV"}, \code{"GACV"}, \code{"REML"} or \code{"P-REML"}.   }
 
 \item{scale}{Supplied scale parameter. Positive indicates known.}

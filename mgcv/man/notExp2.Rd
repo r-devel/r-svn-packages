@@ -19,7 +19,7 @@ interval centered on zero.
 Parameterizations using these functions ensure that estimated smoothing
 parameters remain positive, but also help to ensure that the likelihood is
 never indefinite: once a working parameter pushes a smoothing parameter below
-`effetive zero' or above `effective infinity' the cyclic nature of the
+`effective zero' or above `effective infinity' the cyclic nature of the
 \code{notExp2} causes the likelihood to decrease, where otherwise it might
 simply have flattened. 
 

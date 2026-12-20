@@ -4,7 +4,7 @@
 %- Also NEED an `\alias' for EACH other topic documented here.
 \title{Factor smooth interactions in GAMs}
 
-\description{The interaction of one or more factors with a smooth effect, produces a separate smooth for each factor level. These smooths can have different smoothing parameters, or all have the same smoothing parameter. There are several vays to set them up.
+\description{The interaction of one or more factors with a smooth effect, produces a separate smooth for each factor level. These smooths can have different smoothing parameters, or all have the same smoothing parameter. There are several ways to set them up.
 \describe{
 \item{Factor \code{by} variables.}{If the \code{by} variables for a smooth (specified using \code{\link{s}}, \code{\link{te}}, \code{\link{ti}} or \code{\link{t2}}) is a factor, then a separate smooth is produced for each factor level. If the factor is ordered, then no smooth is produced for its first level: this is useful for setting up models which have a reference level smooth and then difference to reference smooths for each factor level except the first (which is the reference). Giving the smooth an \code{id} forces the same smoothing parameter to be used for all levels of the factor. For example \code{s(x,by=fac,id=1)} would produce a separate smooth of \code{x} for each level of \code{fac}, with each smooth having the same smoothing parameter. See \link{gam.models} for more.}
 

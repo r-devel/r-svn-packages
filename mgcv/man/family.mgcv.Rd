@@ -16,7 +16,7 @@ The following families (class \code{family}) are in the exponential family given
 
 
 The following families (class \code{extended.family}) are for regression type models dependent on a single linear predictor, and with a log likelihood
-which is a sum of independent terms, each corresponding to a single response observation. Usable with \code{\link{gam}}, with smoothing parameter estimation by \code{"NCV"}, \code{"REML"} or \code{"ML"} (the latter does not integrate the unpenalized and parameteric effects out of the marginal likelihood optimized for the smoothing parameters). Also usable with \code{\link{bam}}.
+which is a sum of independent terms, each corresponding to a single response observation. Usable with \code{\link{gam}}, with smoothing parameter estimation by \code{"NCV"}, \code{"REML"} or \code{"ML"} (the latter does not integrate the unpenalized and parametric effects out of the marginal likelihood optimized for the smoothing parameters). Also usable with \code{\link{bam}}.
 \itemize{
 \item \code{\link{betar}} for proportions data on (0,1) when the binomial is not appropriate.
 \item \code{\link{cnorm}} censored normal distribution, for log normal accelerated failure time models, Tobit regression and rounded data, for example.
@@ -44,8 +44,8 @@ The following families (class \code{general.family}) implement more general mode
 \item \code{\link{gumbls}} a Gumbel location-scale model (2 linear predictors).
 \item \code{\link{multinom}}: multinomial logistic regression, for unordered categorical responses.  
 \item \code{\link{mvn}}: multivariate normal additive models (no NCV).
-\item \code{\link{shash}} Sinh-arcsinh location scale and shape model family (4 linear predicors).
-\item \code{\link{twlss}} Tweedie location scale and variance power model family (3 linear predicors).  Can only be fitted using EFS method.
+\item \code{\link{shash}} Sinh-arcsinh location scale and shape model family (4 linear predictors).
+\item \code{\link{twlss}} Tweedie location scale and variance power model family (3 linear predictors).  Can only be fitted using EFS method.
 \item \code{\link{ziplss}} a `two-stage' zero inflated Poisson model, in which 'potential-presence' is modelled with one linear predictor, and Poisson mean abundance
 given potential presence is modelled with a second linear predictor.
 } %% end itemize 

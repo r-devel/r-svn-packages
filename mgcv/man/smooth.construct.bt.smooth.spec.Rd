@@ -7,7 +7,7 @@
 
 \description{\code{\link{gam}} can use smoothing splines based on tensor products of univariate B-spline bases
 with derivative based penalties. There is considerable flexibility in how the one or more penalties are set up. For example,  
-\code{s(x,z,v,bs="bt",m=3)} specifies a 3-way tensor product of cubic splines with three second derivate based penalties: one for each dimension. Another example is \code{s(x,z,bs="bt",m=3.2)}, a 2-way tensor product of cubic splines with a single second derivative based thin plate spline penalty. The tensor products and penalty are only evaluated over the basis functions with support actually including data. See Details.
+\code{s(x,z,v,bs="bt",m=3)} specifies a 3-way tensor product of cubic splines with three second derivative based penalties: one for each dimension. Another example is \code{s(x,z,bs="bt",m=3.2)}, a 2-way tensor product of cubic splines with a single second derivative based thin plate spline penalty. The tensor products and penalty are only evaluated over the basis functions with support actually including data. See Details.
 }
 
 \usage{
@@ -39,7 +39,7 @@ for the elements that this object will contain. Also contains factor(s) of penal
 covariate direction, with order \code{M-1} derivatives.
 \item If \code{M} is a single number \code{x.z} then an order \code{x} B-spline tensor product basis is required with an order
 \code{z} thin plate spline penalty. \code{z} < \code{x}.
-\item If \code{M} is a vector it specifies the B-spline order for each margin and the penalty for the ith margin will be derivative order\code{M[i]-1}.
+\item If \code{M} is a vector it specifies the B-spline order for each margin and the penalty for the ith margin will be derivative order \code{M[i]-1}.
 \item If \code{M} is a two column matrix then \code{M[i,1]} is the basis order
 and \code{M[i,2]} the penalty derivative order for the ith margin.
 \item If \code{M} is a list then \code{M[[1]]} is a vector of basis orders

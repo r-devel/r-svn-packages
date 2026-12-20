@@ -63,8 +63,8 @@ marginal basis. }
 
 \item{id}{A label or integer identifying this term in order to link its smoothing
           parameters to others of the same type. If two or more smooth terms have the same 
-          \code{id} then they will have the same smoothing paramsters, and, by default,
-          the same bases (first occurance defines basis type, but data from all terms 
+          \code{id} then they will have the same smoothing parameters, and, by default,
+          the same bases (first occurrence defines basis type, but data from all terms 
           used in basis construction).}
 
 \item{sp}{any supplied smoothing parameters for this term. Must be an array of the same
@@ -74,7 +74,7 @@ smoothing parameters. Negative elements signal auto-initialization. Over-rides v
 
 \item{full}{If \code{TRUE} then there is a separate penalty for each combination of null space column 
 and range space. This gives strict invariance. If \code{FALSE} each combination of null space and 
-range space generates one penalty, but the coulmns of each null space basis are treated as one group. 
+range space generates one penalty, but the columns of each null space basis are treated as one group. 
 The latter is more parsimonious, but does mean that invariance is only 
 achieved by an arbitrary rescaling of null space basis vectors.}
 
@@ -154,7 +154,7 @@ be ignored, \code{FALSE}, otherwise. }
 \item{mp}{\code{TRUE} is multiple penalties are to be used (default).}
 
 \item{np}{\code{TRUE} to re-parameterize 1-D marginal smooths in terms of function
-values (defualt).}
+values (default).}
 
 \item{id}{the \code{id} argument supplied to \code{te}.}
 
