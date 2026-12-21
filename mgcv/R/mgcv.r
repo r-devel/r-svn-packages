@@ -1771,12 +1771,15 @@ gam.outer <- function(lsp,fscale,family,control,method,optimizer,criterion,scale
   object[names(mv)] <- mv
   if (!is.null(nei)) {
     cov.nei <- if (criterion=="NCV") ncv.cov.nei(nei,nrow(G$X))
+    ## Explicit TRUE requests a jackknife using the supplied folds, even when
+    ## they do not predict each observation exactly once. Only the automatic
+    ## neighbourhood covariance estimate requires that observation-wise layout.
+    loocv <- isTRUE(nei$jackknife)
     if (!is.null(cov.nei)) { ## each point predicted on its own
-      loocv <- length(nei$a)==length(nei$d) && isTRUE(all.equal(nei$d,nei$a)) && length(nei$ma) == length(nei$a) ## leave one out CV,
-      if (is.logical(nei$jackknife)&&nei$jackknife) loocv <- TRUE ## straight jackknife requested
+      loocv <- loocv || (length(nei$a)==length(nei$d) &&
+               isTRUE(all.equal(nei$d,nei$a)) && length(nei$ma)==length(nei$a))
       if (nei$jackknife < 0) nei$jackknife <- TRUE ## signal cov matrix calc
     } else {
-      loocv <- FALSE
       if (nei$jackknife < 0) nei$jackknife <- FALSE
     }  
   }
@@ -1788,7 +1791,7 @@ gam.outer <- function(lsp,fscale,family,control,method,optimizer,criterion,scale
     if (is.null(nei$gamma)) nei$gamma <- 1 ## a major application of this NCV is to select gamma - so it must not itself change with gamma!
     if (criterion!="NCV") nei$jackknife <- FALSE ## no cov matrix stuff.
     if (nei$jackknife) {
-      n <- length(nei$d)
+      n <- nrow(G$X) ## count observations, rather than possibly repeated predictions
       nei1 <- if (loocv) nei else list(d=1:n,md=1:n,ma=1:n,a=1:n) ## set up for LOO CV or requested straight jackknife
       nei1$jackknife <- 10 ## signal that cross-validated beta perturbations are required
     } else nei1 <- nei ## called with another criterion
@@ -4888,7 +4891,9 @@ gam.sandwich <- function(b,freq=FALSE) {
   if (inherits(b$family,"extended.family")) {
     if (inherits(b$family,"general.family")) {
        if (is.null(b$family$sandwich)) stop("no sandwich estimate available for this model")
-       Vs <- m*b$Vp%*%b$family$sandwich(b$y,X,b$coefficients,b$prior.weights,b$family,offset=attr(X,"offset"))%*%b$Vp + B2
+       ## Use the fitting offsets, which include model and smooth contributions.
+       ## The lpmatrix offset attribute contains only smooth-specific offsets.
+       Vs <- m*b$Vp%*%b$family$sandwich(b$y,X,b$coefficients,b$prior.weights,b$family,offset=b$offset)%*%b$Vp + B2
     } else {
       dd <- dDeta(b$y,b$fitted.values,b$prior.weights,b$family$getTheta(),b$family,deriv=0)
       Vs <- m*b$Vp%*%crossprod(0.5/b$sig2*dd$Deta*X)%*%b$Vp + B2 

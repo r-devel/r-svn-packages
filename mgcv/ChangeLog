@@ -22,7 +22,12 @@ present, and reparameterization needs checking (also for bam).
 	discretizaton to that used in fitting when predicting
 
 1.9-6
-  
+
+* Location scale offset fixes.
+		
+* Some NCV indexing fixes which caused problems with more complex neighbourhood
+  designs.	
+	
 * Large number of small documentation fixes (thanks codex!)
 
 * Fixes to bam coefficient indexing after tensor product side constraints,

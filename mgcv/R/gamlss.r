@@ -134,10 +134,13 @@ gamlss.ncv <- function(X,y,wt,nei,beta,family,llf,H=NULL,Hi=NULL,R=NULL,offset=N
       ind <- ind + n
     }  
   } else deta <- 0.0
-  ## debug section
+  ## Supplying eta to family$ll bypasses its offset handling. Include offsets
+  ## here as well as in eta.cv, so both refer to the full linear predictors.
   eta <- matrix(0,n,nlp)
-  for (i in 1:nlp) eta[,i] <- X[,jj[[i]],drop=FALSE] %*% beta[jj[[i]]]
-  ## end debug
+  for (i in 1:nlp) {
+    eta[,i] <- X[,jj[[i]],drop=FALSE] %*% beta[jj[[i]]]
+    if (i <= length(offset)&&!is.null(offset[[i]])) eta[,i] <- eta[,i] + offset[[i]]
+  }
   nm <- length(nei$d)
   eta.cv <- matrix(0,nm,nlp)
   
@@ -164,27 +167,24 @@ gamlss.ncv <- function(X,y,wt,nei,beta,family,llf,H=NULL,Hi=NULL,R=NULL,offset=N
       ncv <- ncv - 0.5*gamma*(1+(i!=j))*sum(llf$l2[nei$d,k]*(eta.cv[,i]-eta[nei$d,i])*(eta.cv[,j]-eta[nei$d,j])) ## symmetric term
     }
     if (deriv>0) {
-      #ncv1 <- -colSums(as.numeric(llf$l1[nei$d,])*(deta.cv*gamma+(1-gamma)*deta))
-      rowk <- 1:nm
-      ncv1 <- -as.numeric(llf$l1[nei$d,1])*(deta.cv[rowk,]*gamma+(1-gamma)*deta[rowk,])
-      if (nlp>1) for (j in 2:nlp) {
-        rowk <- rowk + nm 
-        ncv1 <- ncv1 - as.numeric(llf$l1[nei$d,j])*(deta.cv[rowk,]*gamma+(1-gamma)*deta[rowk,])
+      ## deta has n rows per linear predictor in data order; deta.cv has nm
+      ## rows per predictor in prediction order. Map through nei$d for every
+      ## full-data block, allowing reordered, partial and repeated predictions.
+      ## Keep ncv1 a matrix even when there is only one smoothing parameter.
+      ncv1 <- matrix(0,nm,nsp)
+      for (j in 1:nlp) {
+        rowk <- 1:nm+(j-1)*nm
+        rowj <- nei$d+(j-1)*n
+        ncv1 <- ncv1 - llf$l1[nei$d,j]*(gamma*deta.cv[rowk,,drop=FALSE] +
+                                      (1-gamma)*deta[rowj,,drop=FALSE])
       }
       kk <- 0;jj <- 0
       for (j in 1:nlp) for (k in j:nlp) {
         kk <- kk  + 1
-	### BUG: deta appears sometimes to be incorrectly indexed here: unless C functions are repacking it then
-	### the appropriate dimension is n not nm and it needs further subsetting by nei$d - BUT
-	### rowk and rowj appear correct for indexing deta.cv
 	rowk <- 1:nm+(k-1)*nm  
 	rowj <- 1:nm+(j-1)*nm
-	#ncv1 <- ncv1 - colSums(llf$l2[nei$d,kk]*((deta[1:nm+(k-1)*nm,] + deta.cv[1:nm+(k-1)*nm,])*(eta.cv[,j]-eta[nei$d,j]) + 
-	#                   (eta.cv[,k]-eta[nei$d,k])*(deta.cv[1:nm+(j-1)*nm,] - deta[nei$d+(j-1)*n,])))*gamma*.5
         ncv1 <- ncv1 - llf$l2[nei$d,kk]*((deta[nei$d+(k-1)*n,] + deta.cv[rowk,])*(eta.cv[,j]-eta[nei$d,j]) +
 	                       (eta.cv[,k]-eta[nei$d,k])*(deta.cv[rowj,] - deta[nei$d+(j-1)*n,]))*gamma*.5
-        #if (j!=k) ncv1 <- ncv1 - colSums(llf$l2[nei$d,kk]*((deta[1:nm+(j-1)*nm,] + deta.cv[1:nm+(j-1)*nm,])*(eta.cv[,k]-eta[nei$d,k]) + 
-	#                   (eta.cv[,j]-eta[nei$d,j])*(deta.cv[1:nm+(k-1)*nm,] - deta[nei$d+(k-1)*n,])))*gamma*.5		  
         if (j!=k) ncv1 <- ncv1 - llf$l2[nei$d,kk]*((deta[nei$d+(j-1)*n,] + deta.cv[rowj,])*(eta.cv[,k]-eta[nei$d,k]) +
 	          (eta.cv[,j]-eta[nei$d,j])*(deta.cv[rowk,] - deta[nei$d+(k-1)*n,]))*gamma*.5
         for (l in k:nlp) {
@@ -213,10 +213,9 @@ gamlss.ncv <- function(X,y,wt,nei,beta,family,llf,H=NULL,Hi=NULL,R=NULL,offset=N
       dev1 <- ncv1 <- matrix(0,nm,nsp) #rep(0,nsp)
       ind <- 1:nm; iin <- 1:n
       for (i in 1:nlp) {
-        #ncv1 <- ncv1 - colSums(ll$l1[,i]*deta.cv[ind,])
-        ncv1 <- ncv1 - ll$l1[,i]*deta.cv[ind,]
-        #if (gamma!=1) dev1 <- dev1 - colSums((llf$l1[,i]*deta[iin,])[nei$d,,drop=FALSE])
-	if (gamma!=1) dev1 <- dev1 - (llf$l1[,i]*deta[iin,])[nei$d,,drop=FALSE]
+        ## Preserve the derivative matrix when there is one smoothing parameter.
+        ncv1 <- ncv1 - ll$l1[,i]*deta.cv[ind,,drop=FALSE]
+        if (gamma!=1) dev1 <- dev1 - (llf$l1[,i]*deta[iin,,drop=FALSE])[nei$d,,drop=FALSE]
         ind <- ind + nm; iin <- iin + n
       }
       ncv1 <- gamma*ncv1 - (gamma-1)*dev1
@@ -965,7 +964,7 @@ gaulss <- function(link=list("identity","logb"),b=0.01) {
 
   sandwich <- function(y,X,coef,wt,family,offset=NULL) {
   ## compute filling for sandwich estimate of cov matrix
-    ll(y,X,coef,wt,family,offset=NULL,deriv=1,sandwich=TRUE)$lbb
+    ll(y,X,coef,wt,family,offset=offset,deriv=1,sandwich=TRUE)$lbb
   }
   
   initialize <- expression({ ## init gaulss
@@ -976,6 +975,7 @@ gaulss <- function(link=list("identity","logb"),b=0.01) {
   ## for full calculation may be inappropriate for initialization 
   ## which is basically penalizing something different here.
   ## best we can do here is to use E only as a regularizer.
+  ## Restore the first predictor offset when forming residuals for scale.
       n <- rep(1, nobs)
       ## should E be used unscaled or not?..
       use.unscaled <- if (!is.null(attr(E,"use.unscaled"))) TRUE else FALSE
@@ -1001,6 +1001,7 @@ gaulss <- function(link=list("identity","logb"),b=0.01) {
 	  startji[!is.finite(startji)] <- 0
 	  start[jj[[1]]] <- startji
 	  eta1 <- Xbd(x$Xd,start,k=x$kd,ks=x$ks,ts=x$ts,dt=x$dt,v=x$v,qc=x$qc,drop=x$drop,lt=x$lpid[[1]])
+	  if (!is.null(offset[[1]])) eta1 <- eta1 + offset[[1]]
 	  lres1 <- log(abs(y-family$linfo[[1]]$linkinv(eta1)))
 	  if (!is.null(offset[[2]])) lres1 <- lres1 - offset[[2]]
 	  R <- suppressWarnings(mchol(XWXd(x$Xd,w=rep(1,length(y)),k=x$kd,ks=x$ks,ts=x$ts,dt=x$dt,
@@ -1027,7 +1028,9 @@ gaulss <- function(link=list("identity","logb"),b=0.01) {
             startji[!is.finite(startji)] <- 0       
           } else startji <- pen.reg(x1,e1,yt1)
           start[jj[[1]]] <- startji
-          lres1 <- log(abs(y-family$linfo[[1]]$linkinv(x[,jj[[1]],drop=FALSE]%*%start[jj[[1]]])))
+          eta1 <- x[,jj[[1]],drop=FALSE]%*%start[jj[[1]]]
+          if (!is.null(offset[[1]])) eta1 <- eta1 + offset[[1]]
+          lres1 <- log(abs(y-family$linfo[[1]]$linkinv(eta1)))
 	  if (!is.null(offset[[2]])) lres1 <- lres1 - offset[[2]]
           x1 <-  x[,jj[[2]],drop=FALSE];e1 <- E[,jj[[2]],drop=FALSE]
           #ne1 <- norm(e1); if (ne1==0) ne1 <- 1
@@ -1296,7 +1299,7 @@ multinom <- function(K=1) {
 
   sandwich <- function(y,X,coef,wt,family,offset=NULL) {
   ## compute filling for sandwich estimate of cov matrix
-    ll(y,X,coef,wt,family,offset=NULL,deriv=1,sandwich=TRUE)$lbb
+    ll(y,X,coef,wt,family,offset=offset,deriv=1,sandwich=TRUE)$lbb
   }
 
   rd <- function(mu,wt,scale) {
@@ -1309,16 +1312,19 @@ multinom <- function(K=1) {
 
   initialize <- expression({ ## for multinom
   ## Binarize each category and lm on 6*y-3 by category.
+  ## Subtract offsets from these working linear predictors before regression.
  
       n <- rep(1, nobs)
       ## should E be used unscaled or not?..
       use.unscaled <- if (!is.null(attr(E,"use.unscaled"))) TRUE else FALSE
       if (is.null(start)) {
         jj <- attr(x,"lpi")
+        if (!is.null(offset)) offset[[length(jj)+1]] <- 0
 	if (is.list(x)) { ## discrete case
           start <- rep(0,max(unlist(jj)))
           for (k in 1:length(jj)) { ## loop over the linear predictors
             yt1 <- 6*as.numeric(y==k)-3
+            if (!is.null(offset[[k]])) yt1 <- yt1 - offset[[k]]
 	    R <- suppressWarnings(mchol(XWXd(x$Xd,w=rep(1,length(y)),k=x$kd,ks=x$ks,ts=x$ts,dt=x$dt,
 	         v=x$v,qc=x$qc,nthreads=1,drop=x$drop,lt=x$lpid[[k]])+crossprod(E[,jj[[k]]])))
 	    Xty <- XWyd(x$Xd,rep(1,length(y)),yt1,x$kd,x$ks,x$ts,x$dt,x$v,x$qc,x$drop,lt=x$lpid[[k]])
@@ -1338,6 +1344,7 @@ multinom <- function(K=1) {
           start <- rep(0,ncol(x))
           for (k in 1:length(jj)) { ## loop over the linear predictors      
             yt1 <- 6*as.numeric(y==k)-3
+            if (!is.null(offset[[k]])) yt1 <- yt1 - offset[[k]]
             x1 <- x[,jj[[k]],drop=FALSE]
             e1 <- E[,jj[[k]],drop=FALSE] ## square root of total penalty
             if (use.unscaled) {
@@ -1830,7 +1837,7 @@ ziplss <-  function(link=list("identity","identity")) {
 
   sandwich <- function(y,X,coef,wt,family,offset=NULL) {
   ## compute filling for sandwich estimate of cov matrix
-    ll(y,X,coef,wt,family,offset=NULL,deriv=1,sandwich=TRUE)$lbb
+    ll(y,X,coef,wt,family,offset=offset,deriv=1,sandwich=TRUE)$lbb
   }
 
   initialize <- expression({ ## for ZIP
@@ -1852,10 +1859,12 @@ ziplss <-  function(link=list("identity","identity")) {
       use.unscaled <- if (!is.null(attr(E,"use.unscaled"))) TRUE else FALSE
       if (is.null(start)) {
         jj <- attr(x,"lpi")
+        if (!is.null(offset)) offset[[3]] <- 0
         start <- rep(0,ncol(x))
         x1 <- x[,jj[[2]],drop=FALSE]
         e1 <- E[,jj[[2]],drop=FALSE] ## square root of total penalty
         yt1 <- as.numeric(as.logical(y)) ## binarized response
+        if (!is.null(offset[[2]])) yt1 <- yt1 - offset[[2]]
         if (use.unscaled) {
           qrx <- qr(rbind(x1,e1))
           x1 <- rbind(x1,e1)
@@ -1863,12 +1872,15 @@ ziplss <-  function(link=list("identity","identity")) {
           startji[!is.finite(startji)] <- 0       
         } else startji <- pen.reg(x1,e1,yt1)
         start[jj[[2]]] <- startji
-        p <- drop(x1[1:nobs,,drop=FALSE] %*% startji) ## probability of presence
+        ## Restore the offset in the presence proxy before choosing weights.
+        p <- drop(x1[1:nobs,,drop=FALSE] %*% startji)
+        if (!is.null(offset[[2]])) p <- p + offset[[2]]
         ind <- y==0 & p < 0.5 ## downweight these for estimating lambda
         w <- rep(1,nobs); w[ind] <- .1
 
         ## note assumption that working scale is log...
         yt1 <-  family$linfo[[1]]$linkfun(log(abs(y)+(y==0)*.2))
+        if (!is.null(offset[[1]])) yt1 <- yt1 - offset[[1]]
 
         yt1 <- yt1*w        
 
@@ -2246,7 +2258,7 @@ gevlss <- function(link=list("identity","identity","logit")) {
 
   sandwich <- function(y,X,coef,wt,family,offset=NULL) {
   ## compute filling for sandwich estimate of cov matrix
-    ll(y,X,coef,wt,family,offset=NULL,deriv=1,sandwich=TRUE)$lbb
+    ll(y,X,coef,wt,family,offset=offset,deriv=1,sandwich=TRUE)$lbb
   }
 
   initialize <- expression({
@@ -2266,11 +2278,13 @@ gevlss <- function(link=list("identity","identity","logit")) {
       use.unscaled <- if (!is.null(attr(E,"use.unscaled"))) TRUE else FALSE
       if (is.null(start)) {
         jj <- attr(x,"lpi")
+        if (!is.null(offset)) offset[[4]] <- 0
 	if (is.list(x)) { ## discrete case
 	  ## LP 1...
           start <- rep(0,max(unlist(jj)))
           yt1 <- if (family$link[[1]]=="identity") y else 
                  family$linfo[[1]]$linkfun(abs(y)+max(y)*1e-7)
+          if (!is.null(offset[[1]])) yt1 <- yt1 - offset[[1]]
           R <- suppressWarnings(mchol(XWXd(x$Xd,w=rep(1,length(y)),k=x$kd,ks=x$ks,ts=x$ts,dt=x$dt,
 	         v=x$v,qc=x$qc,nthreads=1,drop=x$drop,lt=x$lpid[[1]])+crossprod(E[,jj[[1]]])))
 	  Xty <- XWyd(x$Xd,rep(1,length(y)),yt1,x$kd,x$ks,x$ts,x$dt,x$v,x$qc,x$drop,lt=x$lpid[[1]])
@@ -2284,7 +2298,9 @@ gevlss <- function(link=list("identity","identity","logit")) {
 	  start[jj[[1]]] <- startji
           ## LP 2...
 	  lres1 <- Xbd(x$Xd,start,k=x$kd,ks=x$ks,ts=x$ts,dt=x$dt,v=x$v,qc=x$qc,drop=x$drop,lt=x$lpid[[1]])
+	  if (!is.null(offset[[1]])) lres1 <- lres1 + offset[[1]]
           lres1 <- log(abs(y-family$linfo[[1]]$linkinv(lres1)))
+          if (!is.null(offset[[2]])) lres1 <- lres1 - offset[[2]]
           R <- suppressWarnings(mchol(XWXd(x$Xd,w=rep(1,length(y)),k=x$kd,ks=x$ks,ts=x$ts,dt=x$dt,
 	         v=x$v,qc=x$qc,nthreads=1,drop=x$drop,lt=x$lpid[[2]])+crossprod(E[,jj[[2]]])))
 	  Xty <- XWyd(x$Xd,rep(1,length(y)),lres1,x$kd,x$ks,x$ts,x$dt,x$v,x$qc,x$drop,lt=x$lpid[[2]])
@@ -2301,13 +2317,16 @@ gevlss <- function(link=list("identity","identity","logit")) {
 	  R <- suppressWarnings(mchol(XWXd(x$Xd,w=rep(1,length(y)),k=x$kd,ks=x$ks,ts=x$ts,dt=x$dt,
 	         v=x$v,qc=x$qc,nthreads=1,drop=x$drop,lt=x$lpid[[3]])+crossprod(E[,jj[[3]]])))
 	  Xty <- XWyd(x$Xd,rep(1,length(y)),yt1,x$kd,x$ks,x$ts,x$dt,x$v,x$qc,x$drop,lt=x$lpid[[3]])
+	  ## Scale the candidate shape predictor, then subtract its fixed offset.
+	  Xoff <- if (is.null(offset[[3]])) Xty*0 else
+	    XWyd(x$Xd,rep(1,length(y)),rep(0,nobs)+offset[[3]],x$kd,x$ks,x$ts,x$dt,x$v,x$qc,x$drop,lt=x$lpid[[3]])
           piv <- attr(R,"pivot");rrank <- attr(R,"rank");startji <- rep(0,ncol(R))
           if (rrank<ncol(R)) {
               R <- R[1:rrank,1:rrank]
 	      piv <- piv[1:rrank]
           }
 	  fob <- function(m=1) {
-            startji[piv] <- backsolve(R,forwardsolve(t(R),Xty[piv]*m))
+            startji[piv] <- backsolve(R,forwardsolve(t(R),Xty[piv]*m-Xoff[piv]))
 	    startji[!is.finite(startji)] <- 0
 	    start[jj[[3]]] <- startji
 	    list(l=family$ll(y,x,start,weights,family,offset)$l,start=start)
@@ -2330,6 +2349,7 @@ gevlss <- function(link=list("identity","identity","logit")) {
 	  start <- rep(0,ncol(x))
           yt1 <- if (family$link[[1]]=="identity") y else 
                  family$linfo[[1]]$linkfun(abs(y)+max(y)*1e-7)
+          if (!is.null(offset[[1]])) yt1 <- yt1 - offset[[1]]
           x1 <- x[,jj[[1]],drop=FALSE]
           e1 <- E[,jj[[1]],drop=FALSE] ## square root of total penalty
           #ne1 <- norm(e1); if (ne1==0) ne1 <- 1
@@ -2340,7 +2360,10 @@ gevlss <- function(link=list("identity","identity","logit")) {
             startji[!is.finite(startji)] <- 0       
           } else startji <- pen.reg(x1,e1,yt1)
           start[jj[[1]]] <- startji
-          lres1 <- log(abs(y-family$linfo[[1]]$linkinv(x[,jj[[1]],drop=FALSE]%*%start[jj[[1]]])))
+          eta1 <- x[,jj[[1]],drop=FALSE]%*%start[jj[[1]]]
+          if (!is.null(offset[[1]])) eta1 <- eta1 + offset[[1]]
+          lres1 <- log(abs(y-family$linfo[[1]]$linkinv(eta1)))
+          if (!is.null(offset[[2]])) lres1 <- lres1 - offset[[2]]
           x1 <-  x[,jj[[2]],drop=FALSE];e1 <- E[,jj[[2]],drop=FALSE]
           #ne1 <- norm(e1); if (ne1==0) ne1 <- 1
           if (use.unscaled) {
@@ -2352,7 +2375,10 @@ gevlss <- function(link=list("identity","identity","logit")) {
 	  x1 <-  x[,jj[[3]],drop=FALSE]
 	  qrx1 <- qr(x1);yt1 <- rep(family$linfo[[3]]$linkfun(1e-3),nrow(x1))
 	  fob <- function(m=1) {
-	    startji <- qr.coef(qrx1,yt1*m)   
+	    ## The offset is fixed as the candidate shape predictor is varied.
+	    yt <- yt1*m
+	    if (!is.null(offset[[3]])) yt <- yt - offset[[3]]
+	    startji <- qr.coef(qrx1,yt)
             startji[!is.finite(startji)] <- 0
 	    start[jj[[3]]] <- startji
 	    list(l=family$ll(y,x,start,weights,family,offset)$l,start=start)
@@ -2554,7 +2580,7 @@ twlss <- function(link=list("log","identity","identity"),a=1.01,b=1.99) {
 
   sandwich <- function(y,X,coef,wt,family,offset=NULL) {
   ## compute filling for sandwich estimate of cov matrix
-    ll(y,X,coef,wt,family,offset=NULL,deriv=1,sandwich=TRUE)$lbb
+    ll(y,X,coef,wt,family,offset=offset,deriv=1,sandwich=TRUE)$lbb
   }
 
   initialize <- expression({
@@ -2571,9 +2597,11 @@ twlss <- function(link=list("log","identity","identity"),a=1.01,b=1.99) {
       use.unscaled <- if (!is.null(attr(E,"use.unscaled"))) TRUE else FALSE
       if (is.null(start)) {
         jj <- attr(x,"lpi")
+        if (!is.null(offset)) offset[[4]] <- 0
         start <- rep(0,ncol(x))
         yt1 <- if (family$link[[1]]=="identity") y else 
                family$linfo[[1]]$linkfun(abs(y)+max(y)*1e-7)
+        if (!is.null(offset[[1]])) yt1 <- yt1 - offset[[1]]
         x1 <- x[,jj[[1]],drop=FALSE]
         e1 <- E[,jj[[1]],drop=FALSE] ## square root of total penalty
         #ne1 <- norm(e1); if (ne1==0) ne1 <- 1
@@ -2585,8 +2613,17 @@ twlss <- function(link=list("log","identity","identity"),a=1.01,b=1.99) {
         } else startji <- pen.reg(x1,e1,yt1)
         ## now the scale parameter
         start[jj[[1]]] <- startji
-	mu1 <- family$linfo[[1]]$linkinv(x[,jj[[1]],drop=FALSE]%*%start[jj[[1]]])
+        ## Keep the initial power predictor at zero after adding its offset.
+        if (!is.null(offset[[2]])) {
+          startji <- qr.coef(qr(x[,jj[[2]],drop=FALSE]),rep(0,nobs)-offset[[2]])
+          startji[!is.finite(startji)] <- 0
+          start[jj[[2]]] <- startji
+        }
+        eta1 <- x[,jj[[1]],drop=FALSE]%*%start[jj[[1]]]
+        if (!is.null(offset[[1]])) eta1 <- eta1 + offset[[1]]
+        mu1 <- family$linfo[[1]]$linkinv(eta1)
         lres1 <- log(abs((y-mu1)/mu1^1.5))
+        if (!is.null(offset[[3]])) lres1 <- lres1 - offset[[3]]
         x1 <-  x[,jj[[3]],drop=FALSE];e1 <- E[,jj[[3]],drop=FALSE]
         #ne1 <- norm(e1); if (ne1==0) ne1 <- 1
         if (use.unscaled) {
@@ -2800,7 +2837,7 @@ gammals <- function(link=list("identity","log"),b=-7) {
 
   sandwich <- function(y,X,coef,wt,family,offset=NULL) {
   ## compute filling for sandwich estimate of cov matrix
-    ll(y,X,coef,wt,family,offset=NULL,deriv=1,sandwich=TRUE)$lbb
+    ll(y,X,coef,wt,family,offset=offset,deriv=1,sandwich=TRUE)$lbb
   }
 
   initialize <- expression({
@@ -2810,6 +2847,7 @@ gammals <- function(link=list("identity","log"),b=-7) {
   ## for full calculation may be inappropriate for initialization 
   ## which is basically penalizing something different here.
   ## best we can do here is to use E only as a regularizer.
+  ## Restore the first predictor offset when forming residuals for scale.
       n <- rep(1, nobs)
       ## should E be used unscaled or not?..
       use.unscaled <- if (!is.null(attr(E,"use.unscaled"))) TRUE else FALSE
@@ -2834,6 +2872,7 @@ gammals <- function(link=list("identity","log"),b=-7) {
 	  startji[!is.finite(startji)] <- 0
 	  start[jj[[1]]] <- startji
 	  eta1 <- Xbd(x$Xd,start,k=x$kd,ks=x$ks,ts=x$ts,dt=x$dt,v=x$v,qc=x$qc,drop=x$drop,lt=x$lpid[[1]])
+	  if (!is.null(offset[[1]])) eta1 <- eta1 + offset[[1]]
 	  lres1 <- family$linfo[[2]]$linkfun(log(abs(y-family$linfo[[1]]$linkinv(eta1))))
 	  if (!is.null(offset[[2]])) lres1 <- lres1 - offset[[2]]
 	  R <- suppressWarnings(mchol(XWXd(x$Xd,w=rep(1,length(y)),k=x$kd,ks=x$ks,ts=x$ts,dt=x$dt,v=x$v,
@@ -2857,7 +2896,9 @@ gammals <- function(link=list("identity","log"),b=-7) {
             startji[!is.finite(startji)] <- 0       
           } else startji <- pen.reg(x1,e1,yt1)
           start[jj[[1]]] <- startji
-          lres1 <- family$linfo[[2]]$linkfun(log(abs(y-family$linfo[[1]]$linkinv(x[,jj[[1]],drop=FALSE]%*%start[jj[[1]]]))))
+          eta1 <- x[,jj[[1]],drop=FALSE]%*%start[jj[[1]]]
+          if (!is.null(offset[[1]])) eta1 <- eta1 + offset[[1]]
+          lres1 <- family$linfo[[2]]$linkfun(log(abs(y-family$linfo[[1]]$linkinv(eta1))))
 	  if (!is.null(offset[[2]])) lres1 <- lres1 - offset[[2]]
           x1 <-  x[,jj[[2]],drop=FALSE];e1 <- E[,jj[[2]],drop=FALSE]
           if (use.unscaled) {
@@ -3129,7 +3170,7 @@ gumbls <- function(link=list("identity","log"),b=-7) {
 
   sandwich <- function(y,X,coef,wt,family,offset=NULL) {
   ## compute filling for sandwich estimate of cov matrix
-    ll(y,X,coef,wt,family,offset=NULL,deriv=1,sandwich=TRUE)$lbb
+    ll(y,X,coef,wt,family,offset=offset,deriv=1,sandwich=TRUE)$lbb
   }
 
   initialize <- expression({
@@ -3139,6 +3180,7 @@ gumbls <- function(link=list("identity","log"),b=-7) {
   ## for full calculation may be inappropriate for initialization 
   ## which is basically penalizing something different here.
   ## best we can do here is to use E only as a regularizer.
+  ## Restore the first predictor offset when forming residuals for scale.
       n <- rep(1, nobs)
       ## should E be used unscaled or not?..
       use.unscaled <- if (!is.null(attr(E,"use.unscaled"))) TRUE else FALSE
@@ -3163,6 +3205,7 @@ gumbls <- function(link=list("identity","log"),b=-7) {
 	  startji[!is.finite(startji)] <- 0
 	  start[jj[[1]]] <- startji
 	  eta1 <- Xbd(x$Xd,start,k=x$kd,ks=x$ks,ts=x$ts,dt=x$dt,v=x$v,qc=x$qc,drop=x$drop,lt=x$lpid[[1]])
+	  if (!is.null(offset[[1]])) eta1 <- eta1 + offset[[1]]
 	  ymu2 <- (y-family$linfo[[1]]$linkinv(eta1))^2
 	  ymu2 <- pmax(ymu2,0.05*mean(ymu2)) ## take care not to allow this to be too tiny
 	  lres1 <- family$linfo[[2]]$linkfun(log(ymu2)/2 - .25)
@@ -3196,7 +3239,9 @@ gumbls <- function(link=list("identity","log"),b=-7) {
             startji[!is.finite(startji)] <- 0       
           } else startji <- pen.reg(x1,e1,yt1)
           start[jj[[1]]] <- startji
-	  ymu2 <- (y-family$linfo[[1]]$linkinv(x[,jj[[1]],drop=FALSE]%*%start[jj[[1]]]))^2
+          eta1 <- x[,jj[[1]],drop=FALSE]%*%start[jj[[1]]]
+          if (!is.null(offset[[1]])) eta1 <- eta1 + offset[[1]]
+	  ymu2 <- (y-family$linfo[[1]]$linkinv(eta1))^2
 	  ymu2 <- pmax(ymu2,0.05*mean(ymu2)) ## take care not to allow this to be too tiny
           lres1 <- family$linfo[[2]]$linkfun(log(ymu2)/2 - .25)
 	  if (!is.null(offset[[2]])) lres1 <- lres1 - offset[[2]]

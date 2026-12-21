@@ -711,8 +711,11 @@ SEXP ncvls(SEXP x,SEXP JJ,SEXP h,SEXP hi,SEXP dH,SEXP L1, SEXP L2,SEXP L3,SEXP I
   beta = REAL(BETA);
 
   if (deriv>0) {
-    l3=REAL(L3);deta=REAL(DETA);detacv=REAL(DETACV);db = REAL(DB);
-  }  
+    l3=REAL(L3);deta=REAL(DETA);db = REAL(DB);
+  }
+  /* DETACV also receives coefficient perturbations for the jackknife
+     (deriv < 0), when smoothing parameter derivatives are not needed. */
+  if (deriv!=0) detacv=REAL(DETACV);
   /* unpack the jj indices to here in order to avoid repeated list lookups withn loop */
   jj = (int **)CALLOC((size_t) nlp,sizeof(int *));
   plp = (int *)CALLOC((size_t) nlp,sizeof(int));
@@ -961,13 +964,15 @@ SEXP Rncvls(SEXP x,SEXP JJ,SEXP R1,SEXP dH,SEXP L1, SEXP L2,SEXP L3,SEXP IND, SE
 	    for (j=0;j<plp[l];j++) p0[jjl[j]] =  X[jjl[j]*n+ki]*xx; /* fill d */
 	    for (j=0;j<plp[q];j++) p0[jjq[j]] +=  X[jjq[j]*n+ki]*xx; /* fill d */
             if (alpha>0) j=1; else {
-	      for (p0=Rb+p2*tid,p3=R0+tid*p2,j=0;j<p;j++,p0+=p,p3+=p) for (q=0;q<=j;q++) p0[q] = p3[q]; /* backup state of R0 before attempting downdate */
+              /* Preserve q, the predictor-block index, while copying matrix rows.
+                 Otherwise a downdate skips blocks and misaligns l2i. */
+	      for (p0=Rb+p2*tid,p3=R0+tid*p2,j=0;j<p;j++,p0+=p,p3+=p) for (r=0;r<=j;r++) p0[r] = p3[r]; /* backup state of R0 before attempting downdate */
               j=0; /* downdate indicator*/
 	    }  
 	    chol_up(R0+p2*tid,d+tid*p,&p,&j,&eps);/* add/subtract correction */
 	    if (!j && *(R0+1+p2*tid) < -0.5) { /* downdate not pdef - restore R0 and store downdate */
               pdef=0;*(R0+1+p2*tid) = 0.0;
-	      for (p0=Rb+tid*p2,p3=R0+tid*p2,j=0;j<p;j++,p0+=p,p3+=p) for (q=0;q<=j;q++) p3[q] = p0[q]; /* restore to state before update attempt */
+	      for (p0=Rb+tid*p2,p3=R0+tid*p2,j=0;j<p;j++,p0+=p,p3+=p) for (r=0;r<=j;r++) p3[r] = p0[r]; /* restore to state before update attempt */
 	      for (p0=ddbuf+p*nddbuf+tid*buffer_size,p3=d+tid*p,j=0;j<p;j++) p0[j] = p3[j]; /* store the skipped update */
               nddbuf++;
 	    }  
