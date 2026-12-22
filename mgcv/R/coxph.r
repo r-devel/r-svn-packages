@@ -55,7 +55,8 @@ cox.ph <- function (link = "identity") {
       s0.base <- exp(-rumblefish$h[rumblefish$r]) ## no model baseline survival 
       s0.base[s0.base >= 1] <- 1 - 2*.Machine$double.eps ## avoid NA later
       ## now put the survivor function in object$fitted
-      object$fitted.values <- exp(-object$family$data$h[object$family$data$r]*exp(object$linear.predictors))
+      eta.shift <- object$family$data$eta.shift[object$family$data$r]
+      object$fitted.values <- exp(-object$family$data$h[object$family$data$r]*exp(object$linear.predictors-eta.shift))
       ## compute the null deviance...
       s.base <- exp(-object$family$data$h[object$family$data$r]) ## baseline survival
       s.base[s.base >= 1] <- 1 - 2*.Machine$double.eps ## avoid NA later
@@ -80,7 +81,34 @@ cox.ph <- function (link = "identity") {
     ## get the baseline hazard function information, given times in descending order in y
     ## model matrix (same ordering) in X, coefs in beta and censoring in wt (1 = death, 0
     ## = censoring)
-    
+
+      ## Keep matrix dimensions and use the complete risk set at tied times.
+      cox.resid <- function(X,eta,wt,r) {
+        n <- nrow(X); nt <- max(r)
+        cs <- function(x) {
+          for (j in seq_len(ncol(x))) x[,j] <- cumsum(x[,j])
+          x
+        }
+        gamma <- exp(eta-max(eta))
+        last <- cumsum(tabulate(r,nt))
+        meanX <- cs(gamma*X)[last,,drop=FALSE]/cumsum(gamma)[last]
+        X <- (X-meanX[r,,drop=FALSE])*wt
+        rev <- n:1
+        R <- cs(X[rev,,drop=FALSE])[rev,,drop=FALSE]
+        first <- c(1L,head(last,-1L)+1L)
+        R <- R[first[r],,drop=FALSE]
+        events <- tabulate(r[wt!=0],nt)
+        ie <- which(events>0)
+        if (length(ie)) {
+          dx <- 1-(cumsum(events)-events)[ie]/max(1,sum(events)-1)
+          drift <- approx(ie,dx,xout=r,method="constant",rule=2)$y
+          R <- R-drift*matrix(R[1,],n,ncol(R),byrow=TRUE)
+        }
+        X[wt==0,] <- NA
+        list(Rs=X,Rc=R)
+      }
+
+      strat <- tr.strat <- NULL
       if (is.matrix(y)) { 
         ## first column is time, second is *numeric* code indicating strata
         strat <- y[,2] ## stratification variable
@@ -102,37 +130,32 @@ cox.ph <- function (link = "identity") {
 	nt <- length(tr)
       }
       p <- ncol(X)
-      eta <- as.double(X%*%beta) + offset
-      gamma <- exp(eta)
+      eta <- if (p) as.double(X%*%beta) + offset else rep(0,nrow(X))
       if (ns==1) {
+        eta.shift <- if (abs(max(eta))>100) max(eta) else 0
         r <- match(y,tr)
-        oo <- .C("coxpp",eta,A=as.double(X),as.integer(r),d=as.integer(wt),
+        oo <- .C("coxpp",eta-eta.shift,A=as.double(X),as.integer(r),d=as.integer(wt),
                h=as.double(rep(0,nt)),q=as.double(rep(0,nt)),km=as.double(rep(0,nt)),
                n=as.integer(nrow(X)),p=as.integer(ncol(X)),
                nt=as.integer(nt),PACKAGE="mgcv")
-	## Now compute the Shoenfeld residuals, set to zero for censored...
-        if (p) {
-          X <- (X - apply(gamma*X,2,cumsum)/cumsum(gamma))*wt ## Schoenfeld
-	  n <- nrow(X)
-	  R <- apply(X[n:1,,drop=FALSE],2,cumsum)[n:1,,drop=FALSE] ## score residuals
-	  ## now remove the penalization induced drift...
-	  x <- (1:n)[wt!=0]; dx <- seq(1,0,length=sum(wt!=0))
-	  drift <- approx(x,dx,xout=1:n,method="constant",rule=2)$y
-	  R <- R - t(t(matrix(drift,n,ncol(R)))*R[1,])
-	  X[wt==0,] <- NA
-	} else R <- X  
-	return(list(tr=tr,h=oo$h,q=oo$q,a=matrix(oo$A[1:(p*nt)],p,nt),nt=nt,r=r,km=oo$km,Rs = X,Rc = R))
+        res <- if (p) cox.resid(X,eta,wt,r) else list(Rs=X,Rc=X)
+        return(list(tr=tr,h=oo$h,q=oo$q,a=matrix(oo$A[seq_len(p*nt)],p,nt),
+                    nt=nt,r=r,km=oo$km,Rs=res$Rs,Rc=res$Rc,
+                    strat=strat,tr.strat=tr.strat,eta.shift=rep(eta.shift,nt)))
       } else {
         R <- X 
         r <- y*0;a <- matrix(0,p,nt)
+        eta.shift <- rep(0,nt)
 	h <- q <- km <- rep(0,nt)
         for (i in 1:ns) { ## loop over strata
           ind <- which(strat==strat.lev[i])
 	  trind <- which(tr.strat==strat.lev[i])
 	  r0 <- match(y[ind],tr[trind])
 	  nti <- length(trind)
-	  etai <- if (p>0) eta[ind] else eta
-          oo <- .C("coxpp",etai,A=as.double(X[ind,]),as.integer(r0),d=as.integer(wt[ind]),
+          etai <- eta[ind]
+          shifti <- if (abs(max(etai))>100) max(etai) else 0
+          eta.shift[trind] <- shifti
+          oo <- .C("coxpp",etai-shifti,A=as.double(X[ind,,drop=FALSE]),as.integer(r0),d=as.integer(wt[ind]),
                h=as.double(rep(0,nti)),q=as.double(rep(0,nti)),km=as.double(rep(0,nti)),
                n=as.integer(length(ind)),p=as.integer(p),
                nt=as.integer(nti),PACKAGE="mgcv")
@@ -140,25 +163,16 @@ cox.ph <- function (link = "identity") {
 	  h[trind] <- oo$h
 	  q[trind] <- oo$q
 	  km[trind] <- oo$km
-	  r[ind] <- r0 ## note that indexing is to subsetted tr
-	  a[,trind] <- matrix(oo$A[1:(p*nti)],p,nti)
-	  ## compute Schoenfeld resiudals, within stratum
+          r[ind] <- trind[r0] ## index the combined baseline arrays
+	  a[,trind] <- matrix(oo$A[seq_len(p*nti)],p,nti)
           if (p) {
-            Xs <- X[ind,] <- (X[ind,,drop=FALSE] - apply(gamma[ind]*X[ind,,drop=FALSE],2,cumsum)/cumsum(gamma[ind]))*wt[ind]
-	    n <- nrow(Xs)
-	    Rs <- apply(Xs[n:1,,drop=FALSE],2,cumsum)[n:1,,drop=FALSE] ## score residuals
-	    ## now remove the penalization induced drift...
-	    x <- (1:n)[wt[ind]!=0];
-	    if (length(x)) {
-	      dx <- seq(1,0,length=sum(wt[ind]!=0))
-	      drift <- approx(x,dx,xout=1:n,method="constant",rule=2)$y
-	      Rs <- Rs - t(t(matrix(drift,n,ncol(R)))*Rs[1,])
-	    }  
-	    R[ind,] <- Rs
-	  }  
+            res <- cox.resid(X[ind,,drop=FALSE],etai,wt[ind],r0)
+            X[ind,] <- res$Rs
+            R[ind,] <- res$Rc
+          }
         }
 	X[wt==0,] <- NA
-	return(list(tr=tr,h=h,q=q,a=a,nt=nt,r=r,km=km,strat=strat,tr.strat=tr.strat,Rs=X,Rc=R))
+	return(list(tr=tr,h=h,q=q,a=a,nt=nt,r=r,km=km,strat=strat,tr.strat=tr.strat,Rs=X,Rc=R,eta.shift=eta.shift))
       }
     } ## hazard
 
@@ -202,6 +216,7 @@ cox.ph <- function (link = "identity") {
       if (is.matrix(y)) { 
 	strat <- y[,2];y <- y[,1]
 	if (is.null(family$data$strat)) stop("something wrong with stratified prediction")
+        if (any(!strat %in% family$data$strat)) stop("unknown strata supplied for cox.ph prediction")
 	ii <- order(strat,y,decreasing=TRUE) ## C code expects non-increasing
 	strat <- strat[ii]
       } else {
@@ -211,9 +226,10 @@ cox.ph <- function (link = "identity") {
       if (sum(is.na(y))>0) stop("NA times supplied for cox.ph prediction")
       X <- X[ii,,drop=FALSE];y <- y[ii];
       n <- nrow(X)
-      if (is.null(off)) off <- rep(0,n)
+      if (is.null(off)) off <- rep(0,n) else off <- rep_len(off,n)[ii]
       if (is.null(strat)) {
-        oo <- .C("coxpred",as.double(X),t=as.double(y),as.double(beta),as.double(off),as.double(Vb),
+        shift <- if (is.null(family$data$eta.shift)) 0 else family$data$eta.shift[1L]
+        oo <- .C("coxpred",as.double(X),t=as.double(y),as.double(beta),as.double(off-shift),as.double(Vb),
                 a=as.double(family$data$a),h=as.double(family$data$h),q=as.double(family$data$q),
                 tr = as.double(family$data$tr),
                 n=as.integer(n),p=as.integer(ncol(X)),nt = as.integer(family$data$nt),
@@ -230,7 +246,8 @@ cox.ph <- function (link = "identity") {
           ind <- which(strat==pstrata[i]) ## prediction data index
 	  trind <- which(family$data$tr.strat == pstrata[i])
 	  n <- length(ind)
-	  oo <- .C("coxpred",as.double(X[ind,]),t=as.double(y[ind]),as.double(beta),as.double(off),as.double(Vb),
+          shift <- if (is.null(family$data$eta.shift)) 0 else family$data$eta.shift[trind[1L]]
+	  oo <- .C("coxpred",as.double(X[ind,,drop=FALSE]),t=as.double(y[ind]),as.double(beta),as.double(off[ind]-shift),as.double(Vb),
                 a=as.double(family$data$a[,trind]),h=as.double(family$data$h[trind]),q=as.double(family$data$q[trind]),
                 tr = as.double(family$data$tr[trind]),
                 n=as.integer(n),p=as.integer(p),nt = as.integer(length(trind)),

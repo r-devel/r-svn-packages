@@ -19,7 +19,8 @@ for quantities derived from the model (e.g. derivatives of smooths), and for loo
 \usage{
 \method{predict}{bam}(object,newdata,type="link",se.fit=FALSE,terms=NULL,
         exclude=NULL,block.size=50000,newdata.guaranteed=FALSE,
-        na.action=na.pass,cluster=NULL,discrete=TRUE,n.threads=1,gc.level=0,...)
+        na.action=na.pass,cluster=NULL,discrete=TRUE,n.threads=1,gc.level=0,
+        unconditional=FALSE,...)
 }
 %- maybe also `usage' for other objects documented here.
 \arguments{ 
@@ -85,6 +86,8 @@ single machine). See details and example code for \code{\link{bam}}.
 \item{n.threads}{if \code{se.fit=TRUE} and discrete prediction is used then parallel computation can be used to speed up se calculation. This specifies number of threads to use.}
 
 \item{gc.level}{increase from 0 to up the level of garbage collection if default does not give enough.}
+
+\item{unconditional}{if \code{TRUE}, use the covariance matrix corrected for smoothing parameter uncertainty when available. A warning is issued if it is unavailable.}
 
 \item{...}{ other arguments.}
 

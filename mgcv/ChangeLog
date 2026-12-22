@@ -23,6 +23,26 @@ present, and reparameterization needs checking (also for bam).
 
 1.9-6
 
+* ziP, scat and betar weight handling corrections.
+
+* cnorm, clog and bcg derivative fixes. 
+
+* coxph offset handling in prediction and stratified fit baseline fixes.
+
+* bam.update had lagged behind bam - updated to fix. 
+
+* shash and gev residuals correction.
+
+* gumbls se and prediction correction
+
+* multinomial and ZIP covariance correction.
+
+* ziplss variance correction
+
+* ncv corrections for multinom and ziplss. 
+
+* multinom could mess up likelihood when computing 4th derivs. Fixed
+
 * Location scale offset fixes.
 		
 * Some NCV indexing fixes which caused problems with more complex neighbourhood

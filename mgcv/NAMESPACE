@@ -117,6 +117,7 @@ rowMeans,rowSums,norm,diag,diff)
 importFrom(methods,cbind2,as)
 importFrom(stats,weighted.mean)
 importFrom(stats,optimize)
+importFrom(utils,head)
 
 S3method(anova, gam)
 S3method(influence, gam)

@@ -15,7 +15,7 @@ dppois(y0,y1,mu,log.p=TRUE)
  \item{log.p}{set to \code{FALSE} to compute on probability scale.}
 }
 
-\details{ Equivalent to \code{log(ppois(y1,mu)-ppois(y0,mu))}, but stable when \code{y0} and \code{y1} are highly improbable and in the same tail of the distribution (avoids cancellation to \code{log(0)}). }
+\details{ The numeric arguments are recycled to a common length. Equivalent to \code{log(ppois(y1,mu)-ppois(y0,mu))}, but stable when \code{y0} and \code{y1} are highly improbable and in the same tail of the distribution (avoids cancellation to \code{log(0)}). }
  
 
 \author{ Simon N. Wood \email{simon.wood@r-project.org}}

@@ -3260,7 +3260,7 @@ predict.gam <- function(object,newdata,type="link",se.fit=FALSE,terms=NULL,exclu
         } else { ## response case with own predict code
 	  if (!is.null(object$bs)&&get.ci) message("note: bs not used for confidence limits")
           attr(X,"lpi") <- lpi  
-          ffv <- fam$predict(fam,se.fit||get.ci,y= if (is.matrix(response)) response[start:stop,] else response[start:stop],
+          ffv <- fam$predict(fam,se.fit||get.ci,y= if (is.matrix(response)) response[start:stop,,drop=FALSE] else response[start:stop],
                              X=X,beta=object$coefficients,off=offs,Vb=object$Vp)
           if (is.matrix(fit)&&!is.matrix(ffv[[1]])) {
             fit <- fit[,1]; if (se.fit) se <- se[,1]
@@ -3313,7 +3313,7 @@ predict.gam <- function(object,newdata,type="link",se.fit=FALSE,terms=NULL,exclu
             fit[start:stop] <- linkinv(fit[start:stop])
           } else { ## family has its own prediction code for response case
 	    if (!is.null(object$bs)&&get.ci) message("note: bs not used for confidence limits")
-            ffv <- fam$predict(fam,se.fit||get.ci,y= if (is.matrix(response)) response[start:stop,] else response[start:stop],
+            ffv <- fam$predict(fam,se.fit||get.ci,y= if (is.matrix(response)) response[start:stop,,drop=FALSE] else response[start:stop],
                                X=X,beta=object$coefficients,off=offs,Vb=object$Vp)
             if (is.null(fit1)&&is.matrix(ffv[[1]])) {
               fit1 <- matrix(0,np,ncol(ffv[[1]]))

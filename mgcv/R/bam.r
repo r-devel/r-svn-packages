@@ -284,11 +284,11 @@ discrete.mf <- function(gp,mf,names.pmf,m=NULL,full=TRUE) {
            }
 	   names(nr)[ik] <- rownames(ks)[ik] <- names(mfd)[1]
            nr[ik] <- nrow(mfd)
-	   if (length(termi)>1) for (ii in 2:length(termi)) { ## duplicate index info for each jointly discretized variable 
+	   if (length(termi)>1) for (jjj in 2:length(termi)) { ## duplicate index info for each jointly discretized variable 
              ik <- ik+1
 	     ks[ik,] <- ks[ik-1,]
 	     nr[ik] <- nr[ik-1]
-	     names(nr)[ik] <- rownames(ks)[ik] <- names(mfd)[ii]
+	     names(nr)[ik] <- rownames(ks)[ik] <- names(mfd)[jjj]
            }
            mf0 <- c(mf0,mfd) 
            ## record variable discretization info, for later duplicate avoiding check...
@@ -783,7 +783,7 @@ bgam.fitd <- function (G, mf, gp ,scale , coef=NULL, etastart = NULL,
       warning("fitted rates numerically 0 occurred")
   }
 
-  object <- list(mgcv.conv=conv,rank=prop$r,
+  object <- list(mgcv.conv=conv,converged=conv,rank=prop$r,
                  scale.estimated = scale<=0,
 		 outer.info=NULL, optimizer=c("perf","chol")) 
   #Mp <- G$nsdf
@@ -1352,6 +1352,7 @@ bgam.fit <- function (G, mf, chunk.size, gp ,scale ,gamma,method, coef=NULL,etas
             if (any(mu < eps))
                 warning("fitted rates numerically 0 occurred")
     }
+  object$converged <- conv
   object$R <- qrx$R    
   object$iter <- iter 
   object$wt <- wt
@@ -1424,8 +1425,12 @@ pabapr <- function(arg) {
 
 predict.bam <- function(object,newdata,type="link",se.fit=FALSE,terms=NULL,exclude=NULL,
                         block.size=50000,newdata.guaranteed=FALSE,na.action=na.pass,
-                        cluster=NULL,discrete=TRUE,n.threads=1,gc.level=0,...) {
+                        cluster=NULL,discrete=TRUE,n.threads=1,gc.level=0,unconditional=FALSE,...) {
 ## function for prediction from a bam object, possibly in parallel
+  if (unconditional) {
+    if (is.null(object$Vc)) warning("Smoothness uncertainty corrected covariance not available") else
+      object$Vp <- object$Vc
+  }
   
   #if (is.function(na.action)) na.action <- deparse(substitute(na.action)) ## otherwise predict.gam can't detect type
   if (discrete && !is.null(object$dinfo)) {
@@ -1668,7 +1673,7 @@ bam.fit <- function(G,mf,chunk.size,gp,scale,gamma,method,rho=0,
            weight[ii*2-1] <- 1 ## set leading diagonal to 1
          }
        }
-       yX.last <- c(G$y[n],G$X[n,])  ## store final row, in case of update
+       yX.last <- sqrt(G$w[n])*c(G$y[n]-G$offset[n],G$X[n,])  ## store final weighted row
        X <- rwMatrix(stop,row,weight,sqrt(G$w)*G$X)
        y <- rwMatrix(stop,row,weight,sqrt(G$w)*(G$y-G$offset))
        qrx <- qr_update(X,y,use.chol=use.chol,nt=npt)
@@ -1782,10 +1787,15 @@ bam.fit <- function(G,mf,chunk.size,gp,scale,gamma,method,rho=0,
 
 predict.bamd <- function(object,newdata,type="link",se.fit=FALSE,terms=NULL,exclude=NULL,
                          block.size=50000,newdata.guaranteed=FALSE,na.action=na.pass,
-			 n.threads=1,gc.level=0,...) {
+			 n.threads=1,gc.level=0,unconditional=FALSE,...) {
 ## function for prediction from a bam object, by discrete methods
 ## Note that behaviour with factor levels not in fit differs from predict.gam - the dummies
 ## for the factor all get set to zero (there is a warning). 
+
+  if (unconditional) {
+    if (is.null(object$Vc)) warning("Smoothness uncertainty corrected covariance not available") else
+      object$Vp <- object$Vc
+  }
 
   ## remove some un-needed stuff from object
   object$Sl <- object$qrx <- object$R <- object$F <- object$Ve <-
@@ -2757,7 +2767,7 @@ bam <- function(formula,family=gaussian(),data=list(),weights=NULL,subset=NULL,n
 
   object$contrasts <- G$contrasts
   object$control <- control
-  object$converged <- TRUE ## no iteration
+  if (is.null(object$converged)) object$converged <- TRUE
   object$data <- NA ## not saving it in this case
   object$df.null <- nrow(mf)
   object$df.residual <- object$df.null - sum(object$edf) 
@@ -2827,8 +2837,10 @@ bam <- function(formula,family=gaussian(),data=list(),weights=NULL,subset=NULL,n
   if (rho!=0&&family$family=="gaussian") dev <- sum(object$std.rsd^2)
   object$aic <- if (efam) family$aic(object$y,object$fitted.values,family$getTheta(),object$prior.weights,dev) else
                 family$aic(object$y,1,object$fitted.values,object$prior.weights,dev)
-  if (rho!=0) object$aic <- object$aic -
-              2 * (length(object$y) - sum(sum(object$model[["(AR.start)"]])))*log(1/sqrt(1-rho^2))  ## correction for AR
+  if (rho!=0) {
+    df <- if (is.null(object$model$"(AR.start)")) 1 else sum(object$model$"(AR.start)")
+    object$aic <- object$aic - 2*(length(object$y)-df)*log(1/sqrt(1-rho^2))
+  }
   ml.pen <- attr(object$gcv.ubre,"ml.pen")
   if (!is.null(ml.pen)) { ## correct RE/ML by replacing working log-lik by actual  
     object$gcv.ubre <- object$aic/(2*gamma) + ml.pen
@@ -2892,12 +2904,13 @@ bam.update <- function(b,data,chunk.size=10000) {
 
   ## get response and offset...
 
-  off.col <- attr(attr(b$model,"terms"),"offset")
-  if (is.null(off.col)) offset <- rep(0,nrow(mf)) else offset <-  mf[,off.col]
-  y <-  mf[,attr(attr(b$model,"terms"),"response")] - offset
+  offset <- model.offset(mf)
+  if (is.null(offset)) offset <- rep(0,nrow(mf))
+  y <- mf[,attr(attr(b$model,"terms"),"response")]
   
-  ## update G
+  ## update G, retaining the unadjusted response
   b$G$y <- c(b$G$y,y)
+  y <- y - offset
   b$G$offset <- c(b$G$offset,offset)
   b$G$w <- c(b$G$w,w)
   b$G$n <- length(b$G$y) ## nrow(b$model) - allow user to drop b$model...
@@ -2919,10 +2932,9 @@ bam.update <- function(b,data,chunk.size=10000) {
     row <- c(1,rep(1:m,rep(2,m))[-c(1,2*m)])
     weight <- c(1,rep(c(sd,ld),m-1))
     stop <- c(1,1:(m-1)*2+1)
-    if (!is.null(mf$"(AR.start)")) { ## need to correct the start of new AR sections...
-         ii <- which(mf$"(AR.start)"==TRUE)
+    if (!is.null(mf$"(AR.start)")) { ## allow for the prepended observation
+         ii <- which(mf$"(AR.start)"==TRUE) + 1L
          if (length(ii)>0) {
-           if (ii[1]==1) ii <- ii[-1] ## first observation does not need any correction
            weight[ii*2-2] <- 0 ## zero sub diagonal
            weight[ii*2-1] <- 1 ## set leading diagonal to 1
          }
@@ -2958,19 +2970,21 @@ bam.update <- function(b,data,chunk.size=10000) {
   } else if (method=="fREML") { ## fast REML
 
      um <- Sl.Xprep(b$Sl,b$qrx$R)
-     lsp0 <- log(b$sp) ## initial s.p.
+     lsp0 <- if (is.null(b$full.sp)) log(b$sp) else log(b$full.sp) ## initial s.p.
      log.phi <- log(b$sig2) ## initial or fixed scale
      fit <- fast.REML.fit(um$Sl,um$X,b$qrx$f,rho=lsp0,L=b$G$L,rho.0=b$G$lsp0,
             log.phi=log.phi,phi.fixed = !b$scale.estimated,rss.extra=rss.extra,
             nobs =n,Mp=um$Mp,nt=1,gamma=b$gamma)
      if (b$scale.estimated) scale <- -1 else scale=b$sig2
-     res <- Sl.postproc(b$Sl,fit,um$undrop,b$qrx$R,cov=TRUE,scale=scale,L=b$g$L)
+     res <- Sl.postproc(b$Sl,fit,um$undrop,b$qrx$R,cov=TRUE,scale=scale,L=b$G$L)
 
 
      object <- list(coefficients=res$beta,edf=res$edf,edf1=res$edf1,edf2=res$edf2,##F=res$F,
-                    gcv.ubre=fit$reml,hat=res$hat,outer.info=list(iter=fit$iter,
-                    message=fit$conv),optimizer="fast-REML",rank=ncol(um$X),
-                    Ve=res$Ve,Vp=res$Vp,Vc=res$Vc,db.drho=fit$d1b,scale.estimated = scale<=0)
+                    gcv.ubre=fit$reml,hat=res$hat,outer.info=fit$outer.info,
+                    mgcv.conv=list(iter=fit$iter,message=fit$conv),
+                    optimizer=c("perf","newton"),rank=ncol(um$X),
+                    Ve=res$Ve,Vp=res$Vp,Vc=res$Vc,V.sp=res$V.sp,
+                    db.drho=fit$d1b,scale.estimated = scale<=0)
      if (scale<=0) { ## get sp's and scale estimate
        nsp <- length(fit$rho)
        object$sig2 <- object$scale <- exp(fit$rho[nsp])
@@ -3036,7 +3050,7 @@ bam.update <- function(b,data,chunk.size=10000) {
     b$edf <- object$edf
     b$edf1 <- object$edf1
     ##b$F <- object$F
-    b$full.sp <- object$sp.full
+    b$full.sp <- object$full.sp
     b$gcv.ubre <- object$gcv.ubre
     b$hat <- object$hat
     b$outer.info <- object$outer.info 
@@ -3045,26 +3059,41 @@ bam.update <- function(b,data,chunk.size=10000) {
     b$Vp <- object$Vp
     b$sig2 <- b$scale <- object$sig2
     b$sp <- object$sp
-    if (b$AR1.rho!=0) { ## correct RE/ML score for AR1 transform
-      b$gcv.ubre <- b$gcv.ubre - (n-1)*log(ld)
-    }
+    b$edf2 <- object$edf2
+    b$Vc <- object$Vc
+    b$V.sp <- object$V.sp
+    b$db.drho <- object$db.drho
+    b$mgcv.conv <- object$mgcv.conv
+    b$optimizer <- object$optimizer
+    b$reml.scale <- object$reml.scale
   }
 
   b$R <- b$qrx$R
   b$G$X <- NULL
   b$linear.predictors <- as.numeric(predict.gam(b,newdata=b$model,block.size=chunk.size))
-  b$fitted.values <- b$linear.predictor ## strictly additive only!
-  
-  b$residuals <- sqrt(b$family$dev.resids(b$y,b$fitted.values,b$prior.weights)) * 
-                      sign(b$y-b$fitted.values)
-  b$deviance <- sum(b$residuals^2)
-  b$aic <- b$family$aic(b$y,1,b$fitted.values,b$prior.weights,b$deviance) +
-           2 * sum(b$edf) 
+  b$fitted.values <- b$linear.predictors ## strictly additive only!
+  b$residuals <- b$y - b$fitted.values
+  rsd <- sqrt(b$prior.weights)*b$residuals
+  b$deviance <- dev <- sum(rsd^2)
+  if (b$AR1.rho!=0) {
+    b$std.rsd <- AR.resid(rsd,b$AR1.rho,b$model$"(AR.start)")
+    dev <- sum(b$std.rsd^2)
+  }
+  b$aic <- b$family$aic(b$y,1,b$fitted.values,b$prior.weights,dev)
   if (b$AR1.rho!=0) { ## correct aic for AR1 transform
     df <- if (getARs) sum(b$model$"(AR.start)") else 1
-    b$aic <- b$aic + 2*(n-df)*log(ld)
+    b$aic <- b$aic - 2*(n-df)*log(ld)
   }
-  b$null.deviance <- sum(b$family$dev.resids(b$y,mean(b$y),b$prior.weights))
+  ml.pen <- attr(b$gcv.ubre,"ml.pen")
+  if (!is.null(ml.pen)) b$gcv.ubre <- b$aic/(2*b$gamma) + ml.pen
+  b$aic <- b$aic + 2*sum(b$edf)
+  b$df.null <- n
+  b$df.residual <- n - sum(b$edf)
+  if (!is.null(b$edf2)&&sum(b$edf2)>sum(b$edf1)) b$edf2 <- b$edf1
+  b$null.deviance <- sum(b$family$dev.resids(b$y,weighted.mean(b$y,b$prior.weights),b$prior.weights))
+  names(b$sp) <- names(b$G$sp)
+  if (!is.null(b$full.sp)) names(b$full.sp) <- names(b$G$lsp0)
+  names(b$gcv.ubre) <- method
   names(b$coefficients) <- names(b$edf) <- cnames
   b
 } ## end of bam.update

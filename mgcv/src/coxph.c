@@ -191,7 +191,7 @@ void coxlpl(double *eta,double *X,int *r, int *d,double *tr,
 
 { int dr,i,j,tB=0,tC=0,k,l,m,off,nhh;
   double lpl=0.0,*gamma,gamma_p=0.0,
-    eta_sum,
+    eta_sum,eta_max=0.0,
     *b_p=NULL,*A_p=NULL,*p1,*p2,*p3,*p4,
     *d1gamma=NULL,
     *d1gamma_p=NULL,*d1eta=NULL,xx,xx0,xx1,xx2,xx3,*d1b_p=NULL,*d1A_p=NULL,
@@ -202,9 +202,11 @@ void coxlpl(double *eta,double *X,int *r, int *d,double *tr,
     b_p = (double *)CALLOC((size_t)*p,sizeof(double));
     A_p = (double *)CALLOC((size_t)(*p * *p),sizeof(double));
   }
-  /* form exponential of l.p. */
-
-  for (i=0;i<*n;i++) gamma[i] = exp(eta[i]);
+  /* A common shift cancels from the partial likelihood and all its
+     derivatives. Keep the risk sums on a numerically useful scale. */
+  if (*n>0) eta_max = eta[0];
+  for (i=1;i<*n;i++) if (eta[i]>eta_max) eta_max = eta[i];
+  for (i=0;i<*n;i++) gamma[i] = exp(eta[i]-eta_max);
 
   if (*deriv>0) { /* prepare for first derivatives */
     /* Get basic first derivatives given d1beta */
@@ -269,7 +271,7 @@ void coxlpl(double *eta,double *X,int *r, int *d,double *tr,
     while (i < *n && r[i]==j+1) { /* accumulating this event's information */
       /* lpl part first */ 
       gamma_p += gamma[i];
-      if (d[i]==1) { dr++;eta_sum+=eta[i];}
+      if (d[i]==1) { dr++;eta_sum+=eta[i]-eta_max;}
       /* now the first derivatives */
       if (*deriv >= 0) {
         for (k=0;k<*p;k++) b_p[k] += gamma[i]*X[i + *n * k];

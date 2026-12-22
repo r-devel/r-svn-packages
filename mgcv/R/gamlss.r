@@ -279,8 +279,8 @@ gamlss.etamu <- function(l1,l2,l3=NULL,l4=NULL,ig1,g2,g3=NULL,g4=NULL,i2,i3=NULL
     ord
   } ## ordf
 
-  K <- ncol(l1) ## number of parameters of distribution
   l1map <- attr(l1,"remap") ## lmap[i] is col of l1 storing ith deriv or zero if deriv zero
+  K <- if (is.null(l1map)) ncol(l1) else length(l1map) ## number of parameters
   d1 <- l1 ## not "remap" matches l1
   if (is.null(l1map)) { ## all derivs stored explicitly in l1
     for (i in 1:K) { ## first derivative loop
@@ -289,7 +289,7 @@ gamlss.etamu <- function(l1,l2,l3=NULL,l4=NULL,ig1,g2,g3=NULL,g4=NULL,i2,i3=NULL
   } else { ## some derivative are zero and not stored in l1
     for (ii in 1:K) { ## first derivative loop
       i <- l1map[ii] ## actual column in which iith deriv stored, or 0 if deriv zero.
-      if (i>0) d1[,i] <- l1[,i]*ig1[,i]
+      if (i>0) d1[,i] <- l1[,i]*ig1[,ii]
     }
   }
 
@@ -317,6 +317,7 @@ gamlss.etamu <- function(l1,l2,l3=NULL,l4=NULL,ig1,g2,g3=NULL,g4=NULL,i2,i3=NULL
     }
     ## Now know d2map and l1map and l2map both exist. Do transforms...
     d2 <- matrix(0,nrow(l2),K2)
+    k <- 0
     for (i in 1:K) for (j in i:K) {
       ord <- ordf(i,j);k <- k+1
       mo <- max(ord)
@@ -1141,7 +1142,7 @@ multinom <- function(K=1) {
           if (i<K) for (j in (i+1):K) {
             ii <- ii + 1
             ce[,ii] <- if (discrete) diagXVXd(X$Xd,Vb,k=X$kd,ks=X$ks,ts=X$ts,dt=X$dt,v=X$v,qc=X$qc,drop=X$drop,nthreads=1,
-	                   lt=X$lpid[[i]],rt=X$lpid[[j]]) else drop(pmax(0,rowSums((Xi%*%Vb[lpi[[i]],lpi[[j]]])*X[,lpi[[j]]])))
+	                   lt=X$lpid[[i]],rt=X$lpid[[j]]) else drop(rowSums((Xi%*%Vb[lpi[[i]],lpi[[j]],drop=FALSE])*X[,lpi[[j]],drop=FALSE]))
           }
         }
       }
@@ -1206,13 +1207,13 @@ multinom <- function(K=1) {
       discrete <- is.list(X)
       ##return.l <- FALSE
       K <- length(jj) ## number of linear predictors 
-      eta <- matrix(1,n,K+1) ## linear predictor matrix (dummy 1's in first column)
+      eta <- matrix(0,n,K+1) ## baseline category has zero linear predictor
       if (is.null(offset)) offset <- list()
       offset[[K+1]] <- 0
       for (i in 1:K) if (is.null(offset[[i]])) offset[[i]] <- 0
       for (i in 1:K) eta[,i+1] <- offset[[i]] + if (discrete) Xbd(X$Xd,coef,k=X$kd,ks=X$ks,ts=X$ts,dt=X$dt,v=X$v,qc=X$qc,
                                   drop=X$drop,lt=X$lpid[[i]]) else X[,jj[[i]],drop=FALSE]%*%coef[jj[[i]]]
-    } else { l2 <- 0;K <- ncol(eta);eta <- cbind(1,eta)} ##; return.l <- TRUE}
+    } else { l2 <- 0;K <- ncol(eta);eta <- cbind(0,eta)} ##; return.l <- TRUE}
  
     if (K!=family$nlp) stop("number of linear predictors doesn't match")
     y <- round(y) ## just in case
@@ -1294,7 +1295,7 @@ multinom <- function(K=1) {
                       d1b=d1b,d2b=d2b,deriv=deriv-1,fh=fh,D=D,sandwich=sandwich,nt=nt)
       if (ncv) { ret$l1=l1; ret$l2=l2; ret$l3=l3 }		      
     } else ret <- list()
-    ret$l <- l; ret
+    ret$l <- sum(l0); ret$l0 <- l0; ret
   } ## end ll multinom
 
   sandwich <- function(y,X,coef,wt,family,offset=NULL) {
@@ -1676,8 +1677,8 @@ ziplss <-  function(link=list("identity","identity")) {
       eta <- drop(X2%*%beta[lpi[[2]]] + off[[2]])  ## linear predictor for presence parameter 
       if (se) {
         v.g <- drop(pmax(0,rowSums((X1%*%Vb[lpi[[1]],lpi[[1]]])*X1))) ## var of gamma
-        v.e <- drop(pmax(0,rowSums((X1%*%Vb[lpi[[1]],lpi[[1]]])*X1))) ## var of eta
-        v.eg <- drop(pmax(0,rowSums((X1%*%Vb[lpi[[1]],lpi[[2]]])*X2))) ## cov of eta, gamma
+        v.e <- drop(pmax(0,rowSums((X2%*%Vb[lpi[[2]],lpi[[2]],drop=FALSE])*X2))) ## var of eta
+        v.eg <- drop(rowSums((X1%*%Vb[lpi[[1]],lpi[[2]],drop=FALSE])*X2)) ## cov of eta, gamma
       }
     } else { 
       se <- FALSE
@@ -1832,7 +1833,7 @@ ziplss <-  function(link=list("identity","identity")) {
         ret$l1 <- de$l1; ret$l2 = de$l2; ret$l3 = de$l3
       }		      
     } else ret <- list()
-    ret$l <- sum(zl$l); ret
+    ret$l <- sum(zl$l); ret$l0 <- zl$l; ret
   } ## end ll for ZIP
 
   sandwich <- function(y,X,coef,wt,family,offset=NULL) {
@@ -1949,15 +1950,21 @@ gevlss <- function(link=list("identity","identity","logit")) {
       rho <- object$fitted[,2]
       xi <- object$fitted[,3]
       y <- object$y
-      fv <- mu + exp(rho)*(gamma(1-xi)-1)/xi 
-      eps <- 1e-7; xi[xi>=0&xi<eps] <- eps; xi[xi<0&xi>-eps] <- -eps
+      eps <- 1e-7; small <- abs(xi) < eps
+      sigma <- exp(rho)
+      .euler <- 0.5772156649015328606065121
+      fv <- mu + sigma*.euler
+      fv[!small] <- mu[!small] + sigma[!small]*expm1(lgamma(1-xi[!small]))/xi[!small]
+      xi[xi>=0&xi<eps] <- eps; xi[xi<0&xi>-eps] <- -eps
       type <- match.arg(type)
       if (type=="deviance") {
         rsd <- (xi+1)/xi * log(1+(y-mu)*exp(-rho)*xi) + (1+(y-mu)*exp(-rho)*xi)^(-1/xi) +
 	       (1+xi)*log(1+xi) - (1 + xi) ## saturated part
         rsd <- sqrt(pmax(0,rsd))*sign(y-fv)
       } else if (type=="pearson") {
-        sd <- exp(rho)/xi*sqrt(pmax(0,gamma(1-2*xi)-gamma(1-xi)^2))
+        sd <- sigma*pi/sqrt(6)
+        sd[!small] <- sigma[!small]/abs(xi[!small])*
+          sqrt(pmax(0,gamma(1-2*xi[!small])-gamma(1-xi[!small])^2))
         rsd <- (y-fv)/sd
       } else {
         rsd <- y-fv
@@ -3303,15 +3310,23 @@ gumbls <- function(link=list("identity","log"),b=-7) {
         if (se) ve[,i] <- if (discrete) diagXVXd(X$Xd,Vb,k=X$kd,ks=X$ks,ts=X$ts,dt=X$dt,v=X$v,qc=X$qc,drop=X$drop,nthreads=1,lt=X$lpid[[i]]) else
 	                  drop(pmax(0,rowSums((Xi%*%Vb[lpi[[i]],lpi[[i]]])*Xi)))
       }
+      if (se) ce <- if (discrete)
+        diagXVXd(X$Xd,Vb,k=X$kd,ks=X$ks,ts=X$ts,dt=X$dt,v=X$v,qc=X$qc,
+                 drop=X$drop,nthreads=1,lt=X$lpid[[1]],rt=X$lpid[[2]]) else
+        rowSums((X[,lpi[[1]],drop=FALSE]%*%Vb[lpi[[1]],lpi[[2]],drop=FALSE])*
+                X[,lpi[[2]],drop=FALSE])
     } else { 
       se <- FALSE
     }
+    .euler <- 0.5772156649015328606065121
     gamma <- cbind(eta[,1],family$linfo[[2]]$linkinv(eta[,2]))
+    gamma[,1] <- gamma[,1] + .euler*exp(gamma[,2])
    
-    if (se) { ## need to loop to find se of probabilities...
+    if (se) {
       vp <- gamma
-      vp[,1] <- sqrt(ve[,1])
-      vp[,2] <- abs(family$linfo[[2]]$mu.eta(eta[,2]))*sqrt(ve[2])
+      dmean <- .euler*exp(gamma[,2])*family$linfo[[2]]$mu.eta(eta[,2])
+      vp[,1] <- sqrt(pmax(0,ve[,1] + dmean^2*ve[,2] + 2*dmean*ce))
+      vp[,2] <- abs(family$linfo[[2]]$mu.eta(eta[,2]))*sqrt(ve[,2])
       return(list(fit=gamma,se.fit=vp))
     } ## if se
     list(fit=gamma)
@@ -3384,7 +3399,7 @@ shash <- function(link = list("identity", "logeb", "identity", "identity"), b = 
     type <- match.arg(type)
     
     # raw residuals  
-    rsd <- object$y - mu - sig*del*exp(0.25)*(besselK(0.25, nu = (1/del+1)/2)+besselK(0.25, nu = (1/del-1)/2))/sqrt(8*pi)
+    rsd <- object$y - mu - sig*del*sinh(eps/del)*exp(0.25)*(besselK(0.25, nu = (1/del+1)/2)+besselK(0.25, nu = (1/del-1)/2))/sqrt(8*pi)
     
     if (type=="response"){ 
       return(rsd)

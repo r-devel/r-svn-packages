@@ -35,6 +35,14 @@ Prediction from the fitted model object (using the \code{predict} method) with \
 survivor function scale. This requires evaluation times to be provided as well as covariates (see example). Also see example code
 below for extracting the cumulative baseline hazard/survival directly. The \code{fitted.values} stored in the model object are
 survival function estimates for each subject at their event/censoring time.
+Unknown strata in prediction data cause an error.
+
+For large linear predictors, baseline quantities are computed after subtracting a
+constant within each stratum. The shift for each stored baseline time is in
+\code{family$data$eta.shift}; \code{h} and \code{q} then refer to the baseline
+at that shifted reference. The cumulative hazard at linear predictor \code{eta}
+is \code{h * exp(eta - eta.shift)}. Stored baseline quantities have their usual
+reference of zero when no shift is needed. Prediction handles the shifts automatically.
 
 \code{deviance},\code{martingale},\code{score}, or \code{schoenfeld} residuals can be extracted. See Klein and Moeschberger (2003) for descriptions. The score residuals are returned as a matrix of the same dimension as the model matrix, with a \code{"terms"} attribute, which is a list indicating which model matrix columns belong to which model terms. The score residuals are scaled. For parametric terms this is by the standard deviation of associated model coefficient. For smooth terms the sub matrix of score residuals for the term is postmultiplied by the transposed Cholesky factor of the covariance matrix for the term's coefficients. This is a transformation that makes the coefficients approximately independent, as required to make plots of the score residuals against event time interpretable for checking the proportional hazards assumption (see  Klein and Moeschberger, 2003, p376). Penalization causes drift in the score residuals, which is also removed, to allow the residuals to be approximately interpreted as unpenalized score residuals. Schoenfeld and score residuals are computed by strata. See the examples for simple PH assumption checks by plotting score residuals, and Klein and Moeschberger (2003, section 11.4) for details. Note that high correlation between terms can undermine these checks.  
 

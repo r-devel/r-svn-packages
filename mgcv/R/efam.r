@@ -101,19 +101,27 @@ find.null.dev <- function(family,y,eta,offset,weights) {
    fnull <- function(gamma,family,y,wt,offset) {
       ## evaluate deviance for single parameter model
       mu <- family$linkinv(gamma+offset)
-      sum(family$dev.resids(y,mu, wt))
+      if (!isTRUE(family$validmu(mu))) return(Inf)
+      dev <- sum(family$dev.resids(y,mu,wt))
+      if (is.finite(dev)) dev else Inf
    }
    mu <- family$linkinv(eta-offset)
    mum <- mean(mu*weights)/mean(weights) ## initial value
    eta <- family$linkfun(mum) ## work on l.p. scale
    deta <- abs(eta)*.1 + 1  ## search interval half width
-   ok <- FALSE
-   while (!ok) {
+   tol <- .Machine$double.eps^.25
+   for (i in 1:50) {
      search.int <- c(eta-deta,eta+deta)
-     op <- optimize(fnull,interval=search.int,family=family,y=y,wt = weights,offset=offset)
-     if (op$minimum > search.int[1] && op$minimum < search.int[2]) ok <- TRUE else deta <- deta*2
-  }
-  op$objective
+     op <- optimize(fnull,interval=search.int,family=family,y=y,wt=weights,offset=offset,tol=tol)
+     edge <- tol + .Machine$double.eps^.5*max(abs(search.int))
+     if (op$minimum > search.int[1]+edge && op$minimum < search.int[2]-edge) return(op$objective)
+     ends <- vapply(search.int,fnull,numeric(1),family=family,y=y,wt=weights,offset=offset)
+     if (all(is.finite(ends)) &&
+         max(abs(ends-op$objective)) <= 1e-8*(1+abs(op$objective))) return(op$objective)
+     deta <- deta*2
+   }
+   warning("null deviance minimum may lie outside the search interval")
+   op$objective
 } ## find.null.dev
 
 
@@ -311,7 +319,10 @@ nb <- function (theta = NULL, link = "log") {
 
 dppois <- function(y0,y1,mu,log.p=TRUE) {
 ## evaluate log(ppois(y1,mu)-ppois(y0,mu)) without underflow to log(0)
-  p1 <- p0 <- p <- numeric(length(y1))
+  if (!length(y0)||!length(y1)||!length(mu)) return(numeric(0))
+  n <- max(length(y0),length(y1),length(mu))
+  y0 <- rep_len(y0,n); y1 <- rep_len(y1,n); mu <- rep_len(mu,n)
+  p1 <- p0 <- p <- numeric(n)
   i1 <- y1 < mu ## if !i1 compute log(1-p1)
   p1[i1] <- ppois(y1[i1],mu[i1],lower.tail=TRUE,log.p = TRUE)
   p1[!i1] <- ppois(y1[!i1],mu[!i1],lower.tail=FALSE,log.p = TRUE)
@@ -811,24 +822,19 @@ cnorm <- function (theta = NULL, link = "identity") {
       } ## logexp1
 
       ddnorm <- function(x0,x1,a0=0,a1=0,s0=1,s1=1,log.p=TRUE) {
-      ## Cancellation avoiding evaluation of
-      ## c = s1*exp(a1)*dnorm(x1)-s0*exp(a0)*dnorm(x0)
-      ## or log(|c|) where sj = +/- 1 or 0 for a zero.
-      ## because c can be negative then the sign of c is
-      ## also returned in the log.p = TRUE case 
+      ## Signed difference of scaled normal densities, including zero terms.
         if (any(x0>=x1)) warning("some x0>=x1")
-        dp <- p0 <- dnorm(x0,log=TRUE)+a0; p1 <- dnorm(x1,log=TRUE)+a1
-        ii <- (s1<0 & s0>0)|(s1>0 & s0>0 & p1 < p0)|(s1<0 & s0 < 0 & p1>p0)
-        sign <- rep(1,length(x0)); sign[ii] <- -1
-        ii <- p0>p1 ## swap to avoid log of negative
-        d <- p1[ii]; p1[ii] <- p0[ii]; p0[ii] <- d
-        ii <- s0*s1 > 0 ## same sign
-        dp[ii] <- p0[ii] + logexm1(p1[ii]-p0[ii]) ## use log(exp(p1)-exp(p0)) = log(exp(p0)*(exp(p1-p0)-1))
-        ii <- s0*s1 < 0 ## opposite sign
-        dp[ii] <- p0[ii] + logexp1(p1[ii]-p0[ii]) ## use log(exp(p1)+exp(p0)) = log(exp(p0)*(exp(p1-p0)+1))
-	ii <- s0 == 0; sign[ii] <- s1[ii]; dp[ii] <- p1[ii]
-	ii <- s1 == 0; sign[ii] <- -s0[ii]; dp[ii] <- p0[ii]
-        if (log.p==FALSE) dp <- sign*exp(dp) else attr(dp,"sign") <- sign 
+        s0 <- rep_len(s0,length(x0)); s1 <- rep_len(s1,length(x0))
+        p0 <- dnorm(x0,log=TRUE)+a0; p1 <- dnorm(x1,log=TRUE)+a1
+        p0[s0==0] <- -Inf; p1[s1==0] <- -Inf
+        hi <- pmax(p0,p1); lo <- pmin(p0,p1)
+        sign <- ifelse(p1>p0,s1,-s0)
+        dp <- hi+log1p(exp(lo-hi))
+        ii <- s0*s1>0
+        dp[ii] <- hi[ii]+log(-expm1(lo[ii]-hi[ii]))
+        dp[hi == -Inf] <- -Inf
+        sign[dp == -Inf] <- 0
+        if (log.p) attr(dp,"sign") <- sign else dp <- sign*exp(dp)
         dp
       } ## ddnorm
 
@@ -1561,21 +1567,19 @@ bcg <- function (theta = NULL, link = "identity") {
       } ## logexp1
 
       ddnorm <- function(x0,x1,a0=0,a1=0,s0=1,s1=1,log.p=TRUE) {
-      ## Cancellation avoiding evaluation of
-      ## c = s1*exp(a1)*dnorm(x1)-s0*exp(a0)*dnorm(x0)
-      ## or log(|c|) where sj = +/- 1.
-      ## because c can be negative then the sign of c is
-      ## also returned in the log.p = TRUE case 
+      ## Signed difference of scaled normal densities, including zero terms.
         if (any(x0>=x1)) warning("some x0>=x1")
-        dp <- p0 <- dnorm(x0,log=TRUE)+a0; p1 <- dnorm(x1,log=TRUE)+a1
-        ii <- (s1<0 & s0>0)|(s1>0 & s0>0 & p1 < p0)|(s1<0 & s0 < 0 & p1>p0)
-        sign <- rep(1,length(x0)); sign[ii] <- -1
-        ii <- p0>p1 ## swap to avoid log of negative
-        d <- p1[ii]; p1[ii] <- p0[ii]; p0[ii] <- d
-        ii <- s0*s1 > 0 ## same sign
-        dp[ii] <- p0[ii] + logexm1(p1[ii]-p0[ii]) ## use log(exp(p1)-exp(p0)) = log(exp(p0)*exp(p1-p0)-1))
-        dp[!ii] <- p0[!ii] + logexp1(p1[!ii]-p0[!ii]) ## use log(exp(p1)+exp(p0)) = log(exp(p0)*exp(p1-p0)+1))
-        if (log.p==FALSE) dp <- sign*exp(dp) else attr(dp,"sign") <- sign 
+        s0 <- rep_len(s0,length(x0)); s1 <- rep_len(s1,length(x0))
+        p0 <- dnorm(x0,log=TRUE)+a0; p1 <- dnorm(x1,log=TRUE)+a1
+        p0[s0==0] <- -Inf; p1[s1==0] <- -Inf
+        hi <- pmax(p0,p1); lo <- pmin(p0,p1)
+        sign <- ifelse(p1>p0,s1,-s0)
+        dp <- hi+log1p(exp(lo-hi))
+        ii <- s0*s1>0
+        dp[ii] <- hi[ii]+log(-expm1(lo[ii]-hi[ii]))
+        dp[hi == -Inf] <- -Inf
+        sign[dp == -Inf] <- 0
+        if (log.p) attr(dp,"sign") <- sign else dp <- sign*exp(dp)
         dp
       } ## ddnorm
 
@@ -2306,7 +2310,8 @@ clog <- function(theta=NULL, link="identity") {
           (yl-mui)*(1/(expm1((mui-yl)/si)+2))-(yr-mui)*(1/(expm1((yr-mui)/si)+2)))
         Dth[ii] <- Dthi <- 2*(lmth-lth)
 
-        Dmu3[ii] <- Dmu3i <- (4/si^2)*(alphai^2-alphai^3+betai^2-betai^3)-Dmu2i
+        Dmu3[ii] <- Dmu3i <- (-2/si^3)*(alphai*(1-alphai)*(1-2*alphai)+
+          betai*(1-betai)*(1-2*betai))
         Dmu2th[ii] <- Dmu2thi <- -2*Dmu2i+(-1/si)*(Dmuthi+Dmui)+
           (4/si^3)*((yr-mui)*(alphai^2-alphai^3)+(yl-mui)*(betai^2-betai^3))
       }
@@ -2322,9 +2327,9 @@ clog <- function(theta=NULL, link="identity") {
           (yl-mui)^2*(1-2*betai)*(betai-betai^2))
         Dmuth2[ii] <- Dmuth2i
 
-        Dmu4[ii] <- (-4/si^3)*((2*alphai-3*alphai^2)*(alphai-alphai^2)+
-          (2*betai-3*betai^2)*(betai-betai^2))-Dmu3i
-        Dmu3th[ii] <- -2*Dmu3i+2*(1/si^3)*((yr-mui)*(alphai-alphai^2)*(1-6*alphai+
+        Dmu4[ii] <- (2/si^4)*(alphai*(1-alphai)*(1-6*alphai+6*alphai^2)+
+          betai*(1-betai)*(1-6*betai+6*betai^2))
+        Dmu3th[ii] <- -3*Dmu3i+2*(1/si^4)*((yr-mui)*(alphai-alphai^2)*(1-6*alphai+
           6*alphai^2)+(yl-mui)*(betai-betai^2)*(1-6*betai+6*betai^2))
         Dmu2th2[ii] <- -2*Dmu2thi+(1/si)*(Dmui-Dmuth2i)+(-12/si^3)*((yr-mui)*(alphai^2-alphai^3)+
           (yl-mui)*(betai^2-betai^3))+(-4/si^4)*((yr-mui)^2*(2*alphai-3*alphai^2)*(alphai-alphai^2)+
@@ -3373,9 +3378,10 @@ betar <- function (theta = NULL, link = "logit",eps=.Machine$double.eps*100) {
       l2 <- family$dev.resids(y,fitted,prior.weights)
       posr <- list()
       posr$deviance <- 2*lf$f + sum(l2)
-      wtdmu <- if (intercept) sum(prior.weights * y)/sum(prior.weights) 
-              else family$linkinv(offset)
-      posr$null.deviance <- 2*lf$f + sum(family$dev.resids(y, wtdmu, prior.weights))
+      null.dev <- if (intercept)
+        find.null.dev(family,y,linear.predictors,offset,prior.weights) else
+        sum(family$dev.resids(y,family$linkinv(offset),prior.weights))
+      posr$null.deviance <- 2*lf$f+null.dev
       posr$family <- 
       paste("Beta regression(",round(theta,3),")",sep="")
       posr
@@ -3397,7 +3403,7 @@ betar <- function (theta = NULL, link = "logit",eps=.Machine$double.eps*100) {
         wts <- object$prior.weights
         lf <- object$family$saturated.ll(y, wts,object$family$getTheta(TRUE))
         #object$family$data$ls <- lf$term  
-        res <- 2*lf$term + object$family$dev.resids(y,mu,wts)
+        res <- 2*wts*lf$term + object$family$dev.resids(y,mu,wts)
         res[res<0] <- 0
         s <- sign(y-mu)
         res <- sqrt(res) * s   
@@ -3529,7 +3535,7 @@ scat <- function (theta = NULL, link = "identity",min.df = 3) {
       oo$Dmu2 <- 2 * wt * nu1*(1/nusig2a- 2*f1^2)  # - 2*ym^2/(nu^2*sig^4*a^2)
       term <- 2*nu1/sig^2/(nu+3)
       n <- length(y) 
-      oo$EDmu2 <- rep(term,n)
+      oo$EDmu2 <- wt*rep(term,n)
       
       if (level>0) { ## quantities needed for first derivatives
         nu1nusig2a <- nu1/nusig2a
@@ -3545,7 +3551,7 @@ scat <- function (theta = NULL, link = "identity",min.df = 3) {
         oo$Dmu2th[,1] <- 2* wt * (-nu1nusig2a + 1/sig2a + 5*ff1- 2*f1ym/sig2a - 4*fymf1*f1)*nu2nu
         oo$Dmu2th[,2] <- 4*wt*(-nu1nusig2a + ff1*5 - 4*ff1*f1ym)
 	oo$EDmu3 <- rep(0,n)
-	oo$EDmu2th <- cbind(4/(sig^2*(nu+3)^2)*exp(theta[1]),-2*oo$EDmu2)
+	oo$EDmu2th <- cbind(4*wt/(sig^2*(nu+3)^2)*exp(theta[1]),-2*oo$EDmu2)
       } 
       if (level>1) { ## whole lot
         ## nu1nu2 <- nu1*nu2; 
@@ -3782,7 +3788,7 @@ ziP <- function (theta = NULL, link = "identity",b=0) {
     if (is.null(theta)) theta <- get(".Theta")
     b <- get(".b")
     p <- theta[1] + (b + exp(theta[2])) * mu ## l.p. for prob present
-    -2*zipll(y,mu,p,deriv=0)$l
+    -2*wt*zipll(y,mu,p,deriv=0)$l
   }
   
   Dd <- function(y, mu, theta, wt=NULL, level=0) {
@@ -3886,13 +3892,10 @@ ziP <- function (theta = NULL, link = "identity",b=0) {
       ##object$family$data <- list(ls = lf)   
       l2 <- family$dev.resids(y,linear.predictors,prior.weights)
       posr$deviance <- sum(l2-lf)
-      fnull <- function(gamma,family,y,wt) {
-        ## evaluate deviance for single parameter model
-        sum(family$dev.resids(y, rep(gamma,length(y)), wt))
-      }
-      meany <- mean(y)
-      posr$null.deviance <-
-      optimize(fnull,interval=c(meany/5,meany*3),family=family,y=y,wt = prior.weights)$objective - sum(lf)
+      posr$null.deviance <- if (intercept)
+        find.null.dev(family,y,linear.predictors,offset,prior.weights) else
+        sum(family$dev.resids(y,family$linkinv(offset),prior.weights))
+      posr$null.deviance <- posr$null.deviance-sum(lf)
  
       ## object$weights <- pmax(0,object$working.weights) ## Fisher can be too extreme
       ## E(y) = p * E(y) - but really can't mess with fitted.values if e.g. rd is to work.
@@ -4017,7 +4020,7 @@ ziP <- function (theta = NULL, link = "identity",b=0) {
       dp.dg <- p  
       # ind <- eta < log(.Machine$double.xmax)/2
       # dp.dg[!ind] <- 0
-      dp.dg <- exp(-et)*et*(b + exp(theta[2]))
+      dp.dg <- exp(eta-et)*(b + exp(theta[2]))
       dmu.dg <- (lambda + 1)*mu - mu^2
       fv[[2]] <- abs(dp.dg*mu+dmu.dg*p)*se   
       names(fv) <- c("fit","se.fit")
