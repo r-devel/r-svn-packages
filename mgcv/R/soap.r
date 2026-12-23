@@ -76,7 +76,7 @@ unconstrain <- function(object,beta) {
 bnd2C <- function(bnd) {
 ## converts boundary loop list to form required in C code.
  n.loop <- 1
- if (is.null(bnd$x)) { ## translate into form that C routine needs
+ if (is.list(bnd[[1]])) { ## translate into form that C routine needs
     bn <- list(x=bnd[[1]]$x,y=bnd[[1]]$y)
     n.loop <- length(bnd)
     if (length(bnd)>1) for (i in 2:n.loop) { 
@@ -100,11 +100,12 @@ inSide <- function(bnd,x,y,xname=NULL,yname=NULL) {
 ## by bnd$x, bnd$y, or by multiple boundary loops in bnd[[1]]$x,
 ## bnd[[1]]$y, bnd[[2]]$x, ... etc. 
 ## names in bnd must match those of x and y, but do not need to be "x" and "y"
+  if (length(x)!=length(y)) stop("x and y must be same length")
   ## match the names up first...
   if (is.null(xname)) xname <- deparse(substitute(x))
   if (is.null(yname)) yname <- deparse(substitute(y))
   bnd.name <- names(bnd)
-  if (is.null(bnd.name)) for (i in 1:length(bnd)) { 
+  if (is.list(bnd[[1]])) for (i in seq_along(bnd)) { 
     bnd.name <- names(bnd[[i]])
     if (xname%in%bnd.name==FALSE||yname%in%bnd.name==FALSE) stop("variable names don't match boundary names")
     bnd.name[xname==bnd.name] <- "x"
@@ -119,7 +120,7 @@ inSide <- function(bnd,x,y,xname=NULL,yname=NULL) {
   ## now do the real stuff...
   bnd <- bnd2C(bnd)
   um <-.C(C_in_out,bx=as.double(bnd$x),by=as.double(bnd$y),break.code=as.double(bnd$breakCode),
-          x=as.double(x),y=as.double(y),inside=as.integer(y*0),nb=as.integer(bnd$n),
+          x=as.double(x),y=as.double(y),inside=integer(length(x)),nb=as.integer(bnd$n),
           n=as.integer(length(x)))
   as.logical(um$inside)
 } ## end inSide
@@ -151,19 +152,18 @@ crunch.knots <- function(G,knots,x0,y0,dx,dy)
 ## finds indices of knot locations in solution grid
 ## the knot x,y locations are given in the `knots' argument.
 { nk <- length(knots$x)
+  if (nk!=length(knots$y)) stop("knot x and y must be same length")
+  if (any(!is.finite(knots$x))||any(!is.finite(knots$y)))
+    stop("knot coordinates must be finite")
   nx <- ncol(G);ny <- nrow(G)
   ki <- rep(0,nk)
   if (nk==0) return(ki)
   for (k in 1:nk) {
     i <- round((knots$x[k]-x0)/dx)+1
     j <- round((knots$y[k]-y0)/dy)+1
-    if (i>1&&i<=nx&&j>1&&j<=ny) {
-      ki[k] <- G[j,i]
-      if (ki[k] <= 0) {
-        str <- paste("knot",k,"is on or outside boundary")
-        stop(str)
-      }
-    }
+    if (i<1||i>nx||j<1||j>ny||G[j,i]<=0)
+      stop(paste("knot",k,"is on or outside boundary"))
+    ki[k] <- G[j,i]
   } ## all knots done
   ki ## ki[k] indexes kth knot in solution grid
 } ## end crunch.knots
@@ -243,11 +243,11 @@ setup.soap <- function(bnd,knots,nmax=100,k=10,bndSpec=NULL) {
       if (is.null(bndSpec)) {
         bsm <- smooth.construct(s(d,bs="cc",k=k[i]),data=data.frame(d=d),knots=NULL) 
       } else if (bndSpec$bs=="cc"){
-        if (bndSpec$knot.space=="even") 
+        if (identical(bndSpec$knot.space,"even")) 
           knots <- seq(min(d),max(d),length=k[i])  
         else
           knots <- quantile(unique(d),seq(0,1,length=k[i]))
-        bsm <- smooth.construct(s(d,bs="cc",k=k[i]),data=data.frame(d=d),knots=NULL)  
+        bsm <- smooth.construct(s(d,bs="cc",k=k[i]),data=data.frame(d=d),knots=list(d=knots))  
 
       } else { ## use "cp" P-spline
         bsm <- smooth.construct(s(d,bs="cp",k=k[i],m=bndSpec$m),data=data.frame(d=d),knots=NULL) 
@@ -266,12 +266,14 @@ setup.soap <- function(bnd,knots,nmax=100,k=10,bndSpec=NULL) {
   ret  
 } ## end of setup.soap
 
-soap.basis <- function(sd,x=NA,y=NA,film=TRUE,wiggly=TRUE,penalty=TRUE,plot=FALSE,beta=1) {
+soap.basis <- function(sd,x=NA,y=NA,film=TRUE,wiggly=TRUE,penalty=TRUE,plot=FALSE,beta=1,
+                       select.basis=length(beta)==1) {
 ## function to evaluate soap basis using soap definition object 'sd' 
 ## returned by setup.soap. x and y are values at which to evaluate.
 ## If plot==TRUE then then data suitable for plotting are returned at the resolution
-## of the solution grid. Then beta contains either the coefficients, or a single number 
-## representing the single basis function to return (0 for the offset). 
+## of the solution grid. Then beta contains either the coefficients, or a single number
+## representing the single basis function to return (0 for the offset).
+## Set select.basis=FALSE to evaluate a coefficient vector of length one.
 
   if (!plot) {
     indout <- inSide(sd$bnd,x,y); n <- length(x)
@@ -303,12 +305,12 @@ soap.basis <- function(sd,x=NA,y=NA,film=TRUE,wiggly=TRUE,penalty=TRUE,plot=FALS
   } ## finished first if film
 
   if (plot) { ## preliminaries for plotting info
-      if (length(beta)==1) { ## just one basis function to be returned
-        if (beta<0||beta>nc+nb||(beta==0&&!offset.needed)) stop("attempt to select non existent basis function")
-        select.basis <- TRUE    
+      if (select.basis) { ## just one basis function to be returned
+        if (length(beta)!=1||!is.finite(beta)||beta!=round(beta)||
+            beta<0||beta>nc+nb||(beta==0&&!offset.needed))
+          stop("attempt to select non existent basis function")
       } else { ## whole smooth to be returned
         if (length(beta)!=nc+nb) stop("coefficient vector wrong length")
-        select.basis <- FALSE
       }
       G <- sd$G ## solution grid
       G[G < - length(G)] <- NA ## exterior marked as NA
@@ -327,7 +329,7 @@ soap.basis <- function(sd,x=NA,y=NA,film=TRUE,wiggly=TRUE,penalty=TRUE,plot=FALS
           G[gind] <- bndOff
         } 
       } else { ## need full interpolation
-        NAcode <- max(bndOff)*2
+        NAcode <- max(1,max(abs(bndOff)))*2
         offset <- .C(C_gridder,z=as.double(x),as.double(x),as.double(y),as.integer(length(x)),as.double(bndOff),
                    as.integer(sd$G),nx=as.integer(ncol(sd$G)),ny=as.integer(nrow(sd$G)),as.double(sd$x0), 
                    as.double(sd$y0),as.double(sd$dx),as.double(sd$dy),as.double(NAcode*2))$z
@@ -366,7 +368,7 @@ soap.basis <- function(sd,x=NA,y=NA,film=TRUE,wiggly=TRUE,penalty=TRUE,plot=FALS
                if (beta==k) G[gind] <- z 
              } else G[gind] <- G[gind] + beta[k]*z
            } else {
-             NAcode <- max(z)*2
+             NAcode <- max(1,max(abs(z)))*2
              Xj <- .C(C_gridder,z=as.double(x),as.double(x),as.double(y),as.integer(length(x)),as.double(z),
                    as.integer(sd$G),nx=as.integer(ncol(sd$G)),ny=as.integer(nrow(sd$G)),as.double(sd$x0), 
                    as.double(sd$y0),as.double(sd$dx),as.double(sd$dy),as.double(NAcode*2))$z
@@ -381,7 +383,7 @@ soap.basis <- function(sd,x=NA,y=NA,film=TRUE,wiggly=TRUE,penalty=TRUE,plot=FALS
 
   if (wiggly) { ## interior basis functions required
     g <- matrix(0,sd$ng,nc)
-    for (i in 1:nc) g[sd$ki[i],i] <- 1
+    for (i in seq_len(nc)) g[sd$ki[i]+1,i] <- 1
     g <- as(solve(sd$Q,solve(sd$U,solve(sd$L,solve(t(sd$P),g)))),"matrix")
     g <- sweep(g,2,apply(g,2,max),"/") ## normalize - not really needed
     if (penalty) { ## get soap penalty
@@ -389,7 +391,7 @@ soap.basis <- function(sd,x=NA,y=NA,film=TRUE,wiggly=TRUE,penalty=TRUE,plot=FALS
       S[[nS]] <- crossprod(g) * sd$dx * sd$dy
     }
     g <- solve(sd$Q,solve(sd$U,solve(sd$L,solve(t(sd$P),g))))
-    NAcode <- max(g)*2
+    NAcode <- max(1,max(abs(g)))*2
     for (i in 1:nc) {
       if (plot) {
         if (select.basis) {
@@ -430,10 +432,15 @@ smooth.construct.so.smooth.spec<-function(object,data,knots)
   if (is.null(bnd)) stop("can't soap smooth without a boundary")
   if (!inherits(bnd,"list")) stop("bnd must be a list of boundary loops")
 
+  if (length(knt$x)!=length(knt$y)) stop("knot x and y must be same length")
+  if (any(!is.finite(knt$x))||any(!is.finite(knt$y)))
+    stop("knot coordinates must be finite")
+
   ## check knots within boundary...
   kin <- in.out(bnd,cbind(knt[[1]],knt[[2]]))
   if (any(!kin)) warning("dropping soap knots not inside boundary - use 'in.out' to investigate.")
-  knt[[1]] <- knt[[1]][kin];knt[[2]] <- knt[[2]][kin] 
+  knt[[1]] <- knt[[1]][kin];knt[[2]] <- knt[[2]][kin]
+  if (!length(knt$x)) stop("need at least one interior knot")
   
   for (i in 1:length(bnd)) { ## re-lable boundary
     nm <- names(bnd[[i]])
@@ -482,7 +489,7 @@ smooth.construct.so.smooth.spec<-function(object,data,knots)
   ## now apply rescaling
   for (i in  1:length(b$S)) {
     a <- irng[b$off[i]:(b$off[i]+ncol(b$S[[i]])-1)]
-    b$S[[i]] <- diag(a)%*%b$S[[i]]%*%diag(a)
+    b$S[[i]] <- b$S[[i]]*outer(a,a)
   }
 
   object$irng <- irng ## the column scaling factor 
@@ -595,7 +602,7 @@ smooth.construct.sf.smooth.spec <- function(object,data,knots)
   ## now apply rescaling
   if (length(b$S)>0) for (i in  1:length(b$S)) {
     a <- irng[b$off[i]:(b$off[i]+ncol(b$S[[i]])-1)]
-    b$S[[i]] <- diag(a)%*%b$S[[i]]%*%diag(a)
+    b$S[[i]] <- b$S[[i]]*outer(a,a)
   }
 
   object$irng <- irng ## the column scaling factor 
@@ -681,7 +688,7 @@ smooth.construct.sw.smooth.spec<-function(object,data,knots)
   ## now apply rescaling
   for (i in  1:length(b$S)) {
     a <- irng[b$off[i]:(b$off[i]+ncol(b$S[[i]])-1)]
-    b$S[[i]] <- diag(a)%*%b$S[[i]]%*%diag(a)
+    b$S[[i]] <- b$S[[i]]*outer(a,a)
   }
 
   object$irng <- irng ## the column scaling factor 
@@ -782,7 +789,8 @@ plot.soap.film <- function(x,P=NULL,data=NULL,label="",
     raw <- data[x$term]
     film <- wiggly <- TRUE
     if (inherits(x,"sf.wiggly")) film <- FALSE else if (inherits(x,"sf.film")) wiggly <- FALSE
-    soap.basis(x$sd,film=film,wiggly=wiggly,plot=TRUE,beta=beta) -> G
+    soap.basis(x$sd,film=film,wiggly=wiggly,plot=TRUE,beta=beta,
+               select.basis=FALSE) -> G
     if (is.null(xlab)) xlabel<- x$term[1] else xlabel <- xlab
     if (is.null(ylab)) ylabel <- x$term[2] else ylabel <- ylab
     xscale <- x$sd$x0 + 0:(nrow(G)-1) * x$sd$dx 

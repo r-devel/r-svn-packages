@@ -65,11 +65,11 @@ jini <- function(G,lambda) {
   X <- rbind(w*G$X,matrix(0,p,p)) 
   ## now append square roots of penalties
   uoff <- unique(G$off)
-  for (i in 1:length(uoff)) {
+  for (i in seq_along(uoff)) {
     jj <- which(G$off%in%uoff[i])
     S <- G$S[[jj[1]]]*lambda[[jj[1]]]
     m <- length(jj)
-    if (m>1) for (j in jj) S <- S +  G$S[[j]]*lambda[j]
+    if (m>1) for (j in jj[-1]) S <- S + G$S[[j]]*lambda[j]
     S <- t(mroot(S))
     jj <- nrow(S)
     X[(nobs+1):(nobs+jj),uoff[i]:(uoff[i]+ncol(S)-1)] <- S
@@ -79,7 +79,7 @@ jini <- function(G,lambda) {
   ## associated standard error...
   qrx <- qr(X,LAPACK=TRUE)
   rp <- qrx$pivot;rp[rp] <- 1:ncol(X)
-  Ri <- backsolve(qr.R(qrx),diag(1,nrow=ncol(X)))[rp,] 
+  Ri <- backsolve(qr.R(qrx),diag(1,nrow=ncol(X)))[rp,,drop=FALSE] 
   beta <- qr.coef(qrx,z)
   se <- sqrt(rowSums(Ri^2))*sqrt(sum((z-X%*%beta)^2)/nrow(X))
   list(beta=beta,se=se)
@@ -163,24 +163,33 @@ sp.prior = "gamma",diagonalize=FALSE) {
   ## write JAGS code producing linear predictor and linking linear predictor to 
   ## response....
 
-  use.weights <- if (is.null(weights)) FALSE else TRUE 
+  use.weights <- !is.null(mf[["(weights)"]])
+  if (family$family == "binomial") {
+    ## Normalize factors and success/failure matrices before exporting or fitting.
+    y <- G$y; weights <- G$w; nobs <- nrow(G$X)
+    start <- mustart <- etastart <- NULL
+    eval(family$initialize)
+    G$y <- as.numeric(y); G$w <- as.numeric(weights)
+  }
   use.weights <- write.jagslp("y",family,file,use.weights,!is.null(G$offset))
-  if (is.null(weights)&&use.weights) weights <- rep(1,nrow(G$X))  
 
   ## start the JAGS data list...
 
   jags.stuff <- list(y=G$y,n=length(G$y),X=G$X)  
   if (!is.null(G$offset)) jags.stuff$offset <- G$offset
-  if (use.weights) jags.stuff$w <- weights
+  if (use.weights) jags.stuff$w <- G$w
 
-  if (family$family == "binomial") jags.stuff$y <- G$y*weights ## JAGS not expecting observed prob!!
+  if (family$family == "binomial") jags.stuff$y <- G$y*G$w ## JAGS expects counts, not proportions.
  
   ## get initial values, for use by JAGS, and to guess suitable values for
   ## uninformative priors...
 
-  lambda <- initial.spg(G$X,G$y,G$w,family,G$S,G$rank,G$off,offset=G$offset,L=G$L) ## initial sp values
+  lambda <- if (!is.null(G$L)&&ncol(G$L)==0) numeric(0) else
+    initial.spg(G$X,G$y,G$w,family,G$S,G$rank,G$off,
+                offset=G$offset,L=G$L,lsp0=G$lsp0)
   jags.ini <- list()
-  lam <- if (is.null(G$L)) lambda else G$L%*%lambda
+  lam <- if (is.null(G$L)) lambda else
+    exp(as.numeric(G$L%*%log(lambda)) + G$lsp0)
   jin <- jini(G,lam)
   jags.ini$b <- jin$beta
   prior.tau <- signif(0.01/(abs(jin$beta) + jin$se)^2,2)
@@ -203,7 +212,7 @@ sp.prior = "gamma",diagonalize=FALSE) {
   ## Smoothing parameters should be in a single vector in the code indexed by 
   ## number.  
   n.sp <- 0 ## count the smoothing parameters....
-  for (i in 1:length(G$smooth)) {
+  for (i in seq_along(G$smooth)) {
     ## Are penalties seperable...
     seperable <- FALSE
     M <- length(G$smooth[[i]]$S)
@@ -222,17 +231,19 @@ sp.prior = "gamma",diagonalize=FALSE) {
     if (seperable) {
       b0 <- G$smooth[[i]]$first.para;b1 <- G$smooth[[i]]$last.para
       if (M==0) {
-        cat("  ## Note fixed vague prior, CHECK tau = 1/",signif(1/sqrt(ptau),2),"^2...\n",file=file,append=TRUE,sep="")
-        #b1 <- G$smooth[[i]]$last.para
         ptau <- min(prior.tau[b0:b1])
+        cat("  ## Note fixed vague prior, CHECK tau = 1/",signif(1/sqrt(ptau),2),"^2...\n",file=file,append=TRUE,sep="")
         cat("  for (i in ",b0,":",b1,") { b[i] ~ dnorm(0,",ptau,") }\n",file=file,append=TRUE,sep="")
       } else for (j in 1:M) {
-        D <- diag(G$smooth[[i]]$S[[j]]) > 0
-        #b1 <- sum(as.numeric(D)) + b0 - 1
+        D <- diag(G$smooth[[i]]$S[[j]])
         n.sp <- n.sp + 1
-        #cat("  for (i in ",b0,":",b1,") { b[i] ~ dnorm(0, lambda[",n.sp,"]) }\n",file=file,append=TRUE,sep="")
-        #b0 <- b1 + 1
-	cat("  for (i in ",compress.iseq((b0:b1)[D]),") { b[i] ~ dnorm(0, lambda[",n.sp,"]) }\n",file=file,append=TRUE,sep="")
+        precision <- paste0("lambda[",n.sp,"]")
+        if (any(D[D>0]!=1)) {
+          Dname <- paste0("D",n.sp)
+          jags.stuff[[Dname]] <- D
+          precision <- paste0(precision," * ",Dname,"[i-",b0-1,"]")
+        }
+        cat("  for (i in ",compress.iseq((b0:b1)[D>0]),") { b[i] ~ dnorm(0, ",precision,") }\n",file=file,append=TRUE,sep="")
       }
     } else { ## inseperable - requires the penalty matrices to be supplied to JAGS... 
       b0 <- G$smooth[[i]]$first.para; b1 <- G$smooth[[i]]$last.para
@@ -257,7 +268,7 @@ sp.prior = "gamma",diagonalize=FALSE) {
   ## Write the smoothing parameter prior code, using L if it exists.
 
   cat("  ## smoothing parameter priors CHECK...\n",file=file,append=TRUE,sep="")
-  if (is.null(G$L)) {
+  if (n.sp>0 && is.null(G$L)) {
     if (sp.prior=="log.uniform") {
       cat("  for (i in 1:",n.sp,") {\n",file=file,append=TRUE,sep="")
       cat("    rho[i] ~ dunif(-12,12)\n",file=file,append=TRUE,sep="") 
@@ -271,7 +282,11 @@ sp.prior = "gamma",diagonalize=FALSE) {
       cat("  }\n",file=file,append=TRUE,sep="")
       jags.ini$lambda <- lambda
     }
-  } else { 
+  } else if (n.sp>0 && ncol(G$L)==0) {
+    ## All smoothing parameters are fixed: no latent parameters or empty loops.
+    jags.stuff$rho <- G$lsp0
+    cat("  for (i in 1:",n.sp,") { lambda[i] <- exp(rho[i]) }\n",file=file,append=TRUE,sep="")
+  } else if (n.sp>0) {
     jags.stuff$L <- G$L
     rho.lo <- FALSE
     if (any(G$lsp0!=0)) {
@@ -317,19 +332,21 @@ sim2jam <- function(sam,pregam,edf.type=2,burnin=0) {
       burnin <- min(nc-1,floor(nc * .9))
     } 
     ind <- (burnin+1):nc
-    sam$b <- sam$b[,ind,]
-    if (!is.null(sam$mu)) sam$mu <- sam$mu[,ind,]
-    if (!is.null(sam$rho)) sam$rho <- sam$rho[,ind,]
-    if (!is.null(sam$scale)) sam$scale <- sam$scale[,ind,]
+    sam$b <- sam$b[,ind,,drop=FALSE]
+    if (!is.null(sam$mu)) sam$mu <- sam$mu[,ind,,drop=FALSE]
+    if (!is.null(sam$rho)) sam$rho <- sam$rho[,ind,,drop=FALSE]
+    if (!is.null(sam$scale)) sam$scale <- sam$scale[,ind,,drop=FALSE]
   }
-  pregam$Vp <- cov(t(sam$b[,,1]))
-  pregam$coefficients <- rowMeans(sam$b[,,1])
+  b <- matrix(sam$b[,,1],nrow=dim(sam$b)[1])
+  pregam$Vp <- cov(t(b))
+  pregam$coefficients <- rowMeans(b)
   pregam$sig2 <- if (is.null(sam$scale)) 1 else mean(sam$scale)
   n.chain <- dim(sam$b)[3]
   if (n.chain>1) { 
     for (i in 2:n.chain) {
-      pregam$Vp <- pregam$Vp +  cov(t(sam$b[,,i]))
-      pregam$coefficients <-  pregam$coefficients + rowMeans(sam$b[,,i])
+      b <- matrix(sam$b[,,i],nrow=dim(sam$b)[1])
+      pregam$Vp <- pregam$Vp + cov(t(b))
+      pregam$coefficients <- pregam$coefficients + rowMeans(b)
     }
     pregam$Vp <- pregam$Vp/n.chain
     pregam$coefficients <-  pregam$coefficients/n.chain
@@ -338,13 +355,14 @@ sim2jam <- function(sam,pregam,edf.type=2,burnin=0) {
   ##       0. diag((X'X+S)^{-1}X'X)
   ##       1. diag((X'WX+S)^-1X'WX)
   ##       2. diag(VbX'WX)/scale Vb by simulation. mu used for W may also be by sim.
-  if (edf.type<2&&is.null(sam$rho)) {
+  if (edf.type<2&&length(pregam$S)>0&&is.null(sam$rho)) {
     edf.type <- 2
     warning("rho missing from simulation data edf.type reset to 2")
   }
   if (edf.type > 0) { ## use X'WX not X'X
     if (is.null(sam$mu)) {
       eta <- pregam$X %*% pregam$coefficients
+      if (!is.null(pregam$offset)) eta <- eta + pregam$offset
       mu <- pregam$family$linkinv(eta)
     } else { 
       mu <- rowMeans(sam$mu)
@@ -354,9 +372,9 @@ sim2jam <- function(sam,pregam,edf.type=2,burnin=0) {
     XWX <- t(pregam$X) %*% (w*pregam$X) 
   } else XWX <- t(pregam$X) %*% (pregam$X) 
   if (edf.type < 2) { ## tr((X'WX + S)^{-1}X'WX
-    rho <- rowMeans(sam$rho);lambda <- exp(rho)
+    lambda <- if (length(pregam$S)) exp(rowMeans(sam$rho)) else numeric(0)
     XWXS <- XWX
-    for (i in 1:length(lambda)) {
+    for (i in seq_along(lambda)) {
       ind <- pregam$off[i]:(pregam$off[i]+ncol(pregam$S[[i]])-1)
       XWXS[ind,ind] <-  XWXS[ind,ind] + pregam$S[[i]] * lambda[i]
     } 

@@ -729,36 +729,42 @@ plot.sz.interaction <- function(x,P=NULL,data=NULL,label="",
     xt <- xlim[1] + (1:nft-.5)*dx/nft ## text locations
     ind <- 1:P$n; mind <- P$n:1
     
-    if(is.null(ylim)) ylim <- trans(range(c(P$ll[,1],P$ul[,1]))+shift)
+    fit <- trans(P$fit+shift)
+    if (is.null(ylim)) ylim <- if (P$plot.ci)
+      trans(range(c(P$ll[,1],P$ul[,1]))+shift) else range(fit)
 
-    plot(P$x[ind],trans(P$fit[ind]+shift),ylim=ylim,xlab=P$xlab,ylab=P$ylab,type="n",...)
+    plot(P$x[ind],fit[ind],ylim=ylim,xlab=P$xlab,ylab=P$ylab,type="n",...)
 
     nfac <- length(P$nf) ## number of factors
     kk <- rep(0,nfac) ## factor level index vector
     if (scheme==1) {
       for (i in 1:nft) {
-        ul <- trans(P$ul[ind,1]+shift)
-        ll <- trans(P$ll[ind,1] +shift)
-	lines(P$x,ul,col="grey",lty=i);lines(P$x,ll,col="grey",lty=i)
+        if (P$plot.ci) {
+          ul <- trans(P$ul[ind,1]+shift)
+          ll <- trans(P$ll[ind,1]+shift)
+          lines(P$x,ul,col="grey",lty=i);lines(P$x,ll,col="grey",lty=i)
+        }
         ii <- P$x < xt[i] - dx/30
-	yt <- approx(P$x,P$fit[ind],xt[i])$y
-        lines(P$x[ii],(P$fit[ind])[ii],lty=i,lwd=2)
+	yt <- approx(P$x,fit[ind],xt[i])$y
+        lines(P$x[ii],fit[ind][ii],lty=i,lwd=2)
         text(xt[i],yt,paste(nf2i(P$nf,i),collapse="."))
         ii <- P$x > xt[i] + dx/30
-        lines(P$x[ii],(P$fit[ind])[ii],lty=i,lwd=2)
+        lines(P$x[ii],fit[ind][ii],lty=i,lwd=2)
         ind <- ind + P$n; mind <- mind + P$n
       }	
     } else {
       for (i in 1:nft) {
-        ul <- trans(P$ul[ind,1] +shift)
-        ll <- trans(P$ll[mind,1] +shift)
-        polygon(c(P$x,P$x[P$n:1]),c(ul,ll),col=kol[i],border=kol[i])
-        yt <- approx(P$x,P$fit[ind],xt[i])$y
+        if (P$plot.ci) {
+          ul <- trans(P$ul[ind,1]+shift)
+          ll <- trans(P$ll[mind,1]+shift)
+          polygon(c(P$x,P$x[P$n:1]),c(ul,ll),col=kol[i],border=kol[i])
+        }
+        yt <- approx(P$x,fit[ind],xt[i])$y
         ii <- P$x < xt[i] - dx/30
-        lines(P$x[ii],(P$fit[ind])[ii],col=lkol[i])
+        lines(P$x[ii],fit[ind][ii],col=lkol[i])
         text(xt[i],yt,paste(nf2i(P$nf,i),collapse="."),col=tkol[i])
         ii <- P$x > xt[i] + dx/30
-        lines(P$x[ii],(P$fit[ind])[ii],col=lkol[i])
+        lines(P$x[ii],fit[ind][ii],col=lkol[i])
         ind <- ind + P$n; mind <- mind + P$n
       }
     }  
@@ -814,13 +820,13 @@ blockit <- function(X,f=function(X,arg) colSums(X),arg=NULL,bsize=10,rows = FALS
   if (nb) {
     ii <- 1:bsize ## indices for first block
     for (i in 1:nb) {
-      z[ii] <- if (rows) f(X[ii,],arg) else f(X[,ii],arg)
+      z[ii] <- if (rows) f(X[ii,,drop=FALSE],arg) else f(X[,ii,drop=FALSE],arg)
       ii <- ii + bsize
     }
   }  
   if (bsfinal) {
-    ii <- (nb*bsfinal+1):n ## indices for last block
-    z[ii] <- if (rows) f(X[ii,],arg) else f(X[,ii],arg)
+    ii <- (nb*bsize+1):n ## indices for last block
+    z[ii] <- if (rows) f(X[ii,,drop=FALSE],arg) else f(X[,ii,drop=FALSE],arg)
   }
   z
 } ## blockit
@@ -848,6 +854,7 @@ plot.mgcv.smooth <- function(x,P=NULL,data=NULL,label="",
 ##     * `exclude' indicates rows of X%*%p to set to NA for plotting -- NULL for none.
 ##     * se TRUE if plotting of the term can use standard error information.
 ##     * clev - the confidence level(s) of confidence bands
+##     * deriv TRUE if X maps coefficients to derivatives rather than values.
 ##     * scale TRUE if the term should be considered by plot.gam if a common
 ##             y scale is required.
 ##     * any raw data information.
@@ -980,7 +987,7 @@ plot.mgcv.smooth <- function(x,P=NULL,data=NULL,label="",
       if (scheme==2&&length(clev)<2) clev <- c(0.95,0.68)
       if (scheme!=2) clev <- clev[1]
       return(list(X=X,x=xx,scale=TRUE,se=as.logical(se[1]),raw=raw,xlab=xlabel,ylab=ylabel,
-             main=main,clev=clev,xlim=xlim))
+             main=main,clev=clev,xlim=xlim,deriv=deriv))
     } else if (x$dim==2) { ## basic plot data for 2D terms
       xterm <- x$term[1]
       if (is.null(xlab)) xlabel <- xterm else xlabel <- xlab
@@ -1066,6 +1073,7 @@ plot.mgcv.smooth <- function(x,P=NULL,data=NULL,label="",
              main=main,exclude=exclude))
     } ## end of 3/4 D case
   } else { ## produce plot
+    if (x$dim==2) n2 <- length(P$x)
     if (P$plot.ci) { ## produce CI's
       if (x$dim==1) { 
         #ul <- P$fit + P$se ## upper CL
@@ -1429,7 +1437,8 @@ plot.gam <- function(x,residuals=FALSE,rug=NULL,se=TRUE,pages=0,select=NULL,scal
       if (!is.null(P$exclude)) P$fit[P$exclude] <- NA
       if (se[1] && P$se && is.null(x$bs)) { ## get standard errors for fit
         ## test whether mean variability to be added to variability (only for centred terms)
-        if (seWithMean && !is.null( attr(x$smooth[[i]],"nCons")) && attr(x$smooth[[i]],"nCons")>0) {
+        if (seWithMean && !isTRUE(P$deriv) &&
+            !is.null(attr(x$smooth[[i]],"nCons")) && attr(x$smooth[[i]],"nCons")>0) {
           if (length(x$cmX) < ncol(x$Vp)) x$cmX <- c(x$cmX,rep(0,ncol(x$Vp)-length(x$cmX)))
           if (seWithMean==2) x$cmX[-(1:x$nsdf)] <- 0 ## variability of fixed effects mean only
           X1 <- matrix(x$cmX,nrow(P$X),ncol(x$Vp),byrow=TRUE)
@@ -1443,7 +1452,8 @@ plot.gam <- function(x,residuals=FALSE,rug=NULL,se=TRUE,pages=0,select=NULL,scal
             se.fit <- sqrt(pmax(0,rowSums(as(X1[,ii]%*%x$Vp[ii,ii],"matrix")*X1[,ii])))
           }
 	} else { ## se in centred (or anyway unconstained) space only
-	  if (seWithMean && is.null( attr(x$smooth[[i]],"nCons"))) warning("seWithMean unavailable")
+	  if (seWithMean && !isTRUE(P$deriv) &&
+              is.null(attr(x$smooth[[i]],"nCons"))) warning("seWithMean unavailable")
 	  if (is.list(x$Vp)) {
 	    if (inherits(P$X,"Matrix")) {
 	      Xt <- t(P$X);Xt@i <- Xt@i + as.integer(first-1);Xt@Dim[1] <- as.integer(np)
@@ -1752,18 +1762,14 @@ vis.gam <- function(x,view=NULL,cond=list(),n.grid=30,too.far=0,col=NA,color="he
     m1<-as.numeric(m1);m1<-seq(min(m1)-0.5,max(m1)+0.5,length=n.grid) 
   }
   if (is.factor(m2)) { 
-    m2<-as.numeric(m2);m2<-seq(min(m1)-0.5,max(m2)+0.5,length=n.grid) 
+    m2<-as.numeric(m2);m2<-seq(min(m2)-0.5,max(m2)+0.5,length=n.grid) 
   }
   if (se<=0) { 
-    old.warn<-options(warn=-1)
-    av <- matrix(c(0.5,0.5,rep(0,n.grid-1)),n.grid,n.grid-1)
-    options(old.warn)
     # z is without any exclusion of gridpoints, so that averaging works nicely
-    max.z <- max(z,na.rm=TRUE)
-    z[is.na(z)] <- max.z*10000 # make sure NA's don't mess it up
-    z <- matrix(z,n.grid,n.grid) # convert to matrix
-    surf.col <- t(av)%*%z%*%av   # average over tiles  
-    surf.col[surf.col>max.z*2] <- NA # restore NA's
+    z <- matrix(z,n.grid,n.grid)
+    # Average adjacent corners, preserving NA only in affected tiles.
+    surf.col <- (z[-n.grid,-n.grid,drop=FALSE] + z[-1,-n.grid,drop=FALSE] +
+                 z[-n.grid,-1,drop=FALSE] + z[-1,-1,drop=FALSE])/4
     # use only non-NA data to set colour limits
     if (!is.null(zlim)) { 
       if (length(zlim)!=2||zlim[1]>=zlim[2]) stop("Something wrong with zlim")

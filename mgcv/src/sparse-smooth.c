@@ -272,13 +272,15 @@ void kd_tree(double *X,int *n, int *d,kdtree_type *kd) {
   int *ind,*rind,*p,i,m,todo[50],todo_d[50],item,bi,nb,np,k,dim,b,p0,p1;
   box_type *box;
   double huge=1e100,*pd,*x,*dum1,*dum2,*dum3;
+  if (*n<1 || *d<1) error(_("kd tree requires at least one point and dimension"));
   /* create index for points... */
   ind = (int *)CALLOC((size_t) *n,sizeof(int)); 
   for (i=0,p=ind;i < *n;i++,p++) *p = i; 
   /* Find the number of boxes in the tree */
   m=2;while (m < *n) m *= 2;
   nb = *n * 2 - m / 2 - 1;
-  if (nb > m-1) nb = m - 1; 
+  if (nb > m-1) nb = m - 1;
+  if (nb<1) nb=1;
   /* Now make an array of boxes (all cleared to zero)... */
   box = (box_type *)CALLOC((size_t)nb,sizeof(box_type));
   /* allocate storage for box defining coordinates... */ 
@@ -295,7 +297,7 @@ void kd_tree(double *X,int *n, int *d,kdtree_type *kd) {
   box[0].p1 = *n-1; /* last index item in this box (.p0 is first) */
   todo[0]=0;   /* put box[0] on todo list for processing */ 
   todo_d[0]=0; /* which dimension to start with */
-  item=0;      /* which item of todo list to do next (item+1 is number of items on list) */
+  item = *n>2 ? 0 : -1; /* one or two points already form a leaf */
   /* each box contains 1 or 2 points, or it gets split into
      2 smaller boxes. If the smaller boxes contain 3 or more 
      points then they are added to the todo list. The todo 
@@ -732,7 +734,7 @@ void k_radius(double r, kdtree_type kd, double *X,double *x,int *list,int *nlist
        of the children. Idea is that we know it's in bi, so only need
        both children, if r-ball cuts the divider between children. */
     if (x[dim]+r <= box[c1].hi[dim]) bi = c1; /* r-ball is completely inside child 1 */     
-    else if (x[dim]-2 >= box[c2].lo[dim]) bi = c2; /* r-ball completely in child 2 */
+    else if (x[dim]-r >= box[c2].lo[dim]) bi = c2; /* r-ball completely in child 2 */
     dim++; if (dim==d) dim = 0;
     if (bi==bi_old) break; /* neither child contained whole r-ball, so use box[bi] */
   }
@@ -903,7 +905,7 @@ void k_newn_work(double *Xm,kdtree_type kd,double *X,double *dist,int *ni,int*m,
     /*bi = which_box(&kd,i);*/ /* bi is smallest box containing ith point */
     bi = xbox(&kd,x); /* bi is smallest box containing ith point, x */
 
-    while (box[bi].p1-box[bi].p0 < *k) bi = box[bi].parent; /* note k does not include self */    
+    while (box[bi].p1-box[bi].p0+1 < *k) bi = box[bi].parent;
     
     /*  Rprintf("Initial box %d contains %d need %d\n",bi,kd.box[bi].p1-kd.box[bi].p0+1,*k); */
  
@@ -1022,6 +1024,7 @@ SEXP Rkdnearest(SEXP kdr,SEXP Xr,SEXP xr,SEXP kr) {
     nprot++;
   }
   d = kd->d; /* dimension */
+  if (*k<1 || *k>kd->n) error(_("invalid number of nearest neighbours"));
   neir = PROTECT(allocMatrix(INTSXP,m,*k));
   nei = INTEGER(neir);
   dir = PROTECT(allocMatrix(REALSXP,m,*k));
@@ -1175,7 +1178,8 @@ void k_nn(double *X,double *dist,double *a,int *ni,int *n,int *d,int *k,int *get
    range(dist-dist1)
 
 */
-  kdtree_type kd; 
+  kdtree_type kd;
+  if (*k<1 || *k>=*n) error(_("invalid number of nearest neighbours"));
   kd_tree(X,n,d,&kd); /* set up the tree */ 
   if (*get_a) p_area(a,X,kd,*n,*d);
   k_nn_work(kd,X,dist,ni,n,d,k);
@@ -1192,7 +1196,7 @@ void tri2nei(int *t,int *nt,int *n,int *d,int *off) {
    off is an n vector. On exit t[0..off[0]-1] contains the neighbours of point 0,
    and t[off[i-1] .. off[i]-1] contain the neigbours of point i if i>0.
    IMPORTANT: 
-   t should be initialised to double its actual size (triangulation packed first).
+   t needs d times its input size (triangulation packed first).
 */
   int i,j,k,l,ii,jj,*p,*p1,*nn,k0,k1;
   /* count d times the number of triangles each point is part of... */
@@ -1365,7 +1369,7 @@ void nei_penalty(double *X,int *n,int *d,double *D,int *ni,int *ii,int *off,
 
     /* Rprintf("%d done svd...\n",i);*/ 
     jj = k; if (jj>6) jj=6;
-    kappa[i] = sv[0]/sv[jj-1]; /* condition number */
+    kappa[j] = sv[0]/sv[jj-1]; /* condition number */
     
     for (i=0;i<jj;i++) if (sv[i]>sv[0]*1e-10) sv[i] = 1/sv[i]; else sv[i]=0.0; 
     /* if k < kk, need to remove trailing rows of M */
@@ -1434,7 +1438,7 @@ void givens(double a, double b,double *c,double *s) {
 /* Obtain Givens rotation c and s to annihilate b (setting 
    a = sqrt(a^2 + b^2))*/
   double t;
-  if (a==0.0) { *c=1.0;*s=0.0;} else
+  if (b==0.0) { *c=1.0;*s=0.0;} else
   if (fabs(a)<=fabs(b))
   { t=a/b;
     *s=1/sqrt(1+t*t);
@@ -1461,11 +1465,14 @@ void ss_setup(double *ub,double *lb,double *x,double *w, int *n) {
   lb[0] = sqrt(hh[0]);
   lb1 = lb + *n; /* pointers to second band */
 
-  for (i=1;i< *n-3;i++)
-  { lb[i]= sqrt(hh[i]-lb1[i-1]*lb1[i-1]);
-    lb1[i]= hh1[i]/lb[i];
+  if (*n>3) {
+    lb1[0] = hh1[0]/lb[0];
+    for (i=1;i< *n-3;i++)
+    { lb[i]= sqrt(hh[i]-lb1[i-1]*lb1[i-1]);
+      lb1[i]= hh1[i]/lb[i];
+    }
+    lb[*n-3] = sqrt(hh[*n-3]-lb1[*n-4]*lb1[*n-4]);
   }
-  lb[*n-3] = sqrt(hh[*n-3]-lb1[*n-4]*lb1[*n-4]);
   ub1 = ub + *n;ub2 = ub1 + *n; 
   for (i=0;i< *n-2;i++)
   { ub[i] = w[i]/h[i];
@@ -1505,6 +1512,7 @@ void sspl_construct(double *lambda,double *x,double *w,double *U,double *V,
     *V0s,*V0c,*V1s,*V1c,upper,w2=0.0,
     L11=0.0,L12=0.0,L13,L21,L22,L23,L31,L32,L33,X1,X2,X3,Lt,temp;
   int i,k,ok;
+  if (*n<1) error(_("spline requires at least three distinct locations"));
   /* first check for duplicates */
   k=0;ok=1;
   for (i=1;i<*n;i++) if (x[k] + *tol < x[i]) { 
@@ -1519,6 +1527,7 @@ void sspl_construct(double *lambda,double *x,double *w,double *U,double *V,
   }
   if (!ok) { w[k] = sqrt(w2);} 
   *n = k+1;
+  if (*n<3) error(_("spline requires at least three distinct locations"));
 
   for (i=0;i<*n;i++) w[i] = 1/w[i];  /* convert to H and de H convention */
 
@@ -1586,6 +1595,13 @@ void sspl_construct(double *lambda,double *x,double *w,double *U,double *V,
 
   diagA[*n-1] = L33*L33;
 
+  if (*n==3) { /* one residual row: no further rotations remain */
+    diagA[0] = 1.0-L31*L31;
+    diagA[1] = 1.0-L32*L32;
+    diagA[2] = 1.0-diagA[2];
+    FREE(ub);
+    return;
+  }
   L33 = L32;L32=L31;
 
   V0c--;V0s--;V1c--;V1s--;U0c--;U0s--;U1c--;U1s--;
@@ -1610,6 +1626,13 @@ void sspl_construct(double *lambda,double *x,double *w,double *U,double *V,
   L21 = L21*c+L31*s;
   Lt=L22*c+L32*s;
   L32=L32*c-L22*s;L22=Lt;
+  if (*n==4) { /* the remaining two columns are already triangular */
+    diagA[0] = L21*L21;
+    diagA[1] = L22*L22+L32*L32;
+    for (i=0;i<*n;i++) diagA[i] = 1.0-diagA[i];
+    FREE(ub);
+    return;
+  }
   L33=L32;L23=L22;L22=L21;
 
  
@@ -1743,7 +1766,7 @@ void sspl_mapply(double *y,double *x,double *w,double *U,double *V,int *n,int *n
 /* apply smoothing spline to the m columns of y */
   int i,xw_store=0;
   double *xx,*ww,*p,*p1,*p2;
-  if (*m > 1 && *nf != *n) xw_store=1;
+  if (*m > 1) xw_store=1; /* weights change even without ties */
   if (xw_store) { /* must store original x and w */
     xx = (double *)CALLOC((size_t)*nf,sizeof(double));
     ww = (double *)CALLOC((size_t)*nf,sizeof(double));

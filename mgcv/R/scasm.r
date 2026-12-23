@@ -111,7 +111,7 @@ scasm <- function(formula,family=gaussian(),data=list(),weights=NULL,subset=NULL
     ## satisfy inequality constraints...
     Ain <- matrix(0,0,p); bi <- b <- rep(0,0)
     b0 <- numeric(p)
-    for (i in 1:m) {
+    for (i in seq_len(m)) {
       ii <- G$smooth[[i]]$first.para: G$smooth[[i]]$last.para
       if (!is.null(G$C)) {
         k <- which(rowSums(G$C[,ii,drop=FALSE]!=0)!=0)
@@ -131,8 +131,11 @@ scasm <- function(formula,family=gaussian(),data=list(),weights=NULL,subset=NULL
         b <- c(b,G$smooth[[i]]$bin)
       }
       if (!all(d0==0)||!is.null(G$smooth[[i]]$Ain)) {
-        b0[ii] <- feasible(G$smooth[[i]]$Ain,G$smooth[[i]]$bin + .Machine$double.eps^.25,C0,d0)
-	if (any(G$smooth[[i]]$Ain %*% b0[ii] <= G$smooth[[i]]$bin)) stop("initial point fails inequality constraints")
+        Ai <- G$smooth[[i]]$Ain; bi <- G$smooth[[i]]$bin
+        if (is.null(Ai)) Ai <- matrix(0,0,length(ii))
+        if (is.null(bi)) bi <- numeric(0)
+        b0[ii] <- feasible(Ai,bi + .Machine$double.eps^.25,C0,d0)
+	if (any(Ai %*% b0[ii] <= bi)) stop("initial point fails inequality constraints")
 	if (nrow(C0)&&any(abs(C0 %*% b0[ii] - d0)>.Machine$double.eps^.85*max(abs(b0[ii]))*norm(C0,"M"))) stop(
 	    "initial point fails equality constraints")
       }
@@ -210,7 +213,7 @@ scasm <- function(formula,family=gaussian(),data=list(),weights=NULL,subset=NULL
   object$offset <- G$offset
   if (!is.null(G$Xcentre)) object$Xcentre <- G$Xcentre
   if (control$keepData) object$data <- data
-  object$df.residual <- nrow(G$X) - sum(object$edf)
+  object$df.residual <- sum(G$w>0) - sum(object$edf)
   object$min.edf <- G$min.edf
   object$optimizer <- "EFS"
   names(object$coefficients) <- G$term.names
@@ -257,8 +260,15 @@ smooth.construct.sc.smooth.spec <- function(object,data,knots) {
   ## get start and end, i.e. first and last interior knots...
   xint <- c(sm$knots[sm$m[1]+1],sm$knots[length(sm$knots)-sm$m[1]])
   dp <- data.frame(xint[1]); names(dp) <- sm$term ## used for start/end constraints
+  ## First derivative coefficients are proportional to diff(beta)/h.
+  ## Their differences determine the sign of the second derivative.
+  if (any(c("c+","c-") %in% con)) {
+    j <- seq_len(p-1L)
+    h <- sm$knots[j+sm$m[1]+1L] - sm$knots[j+1L]
+    D2 <- diff(diff(Ip)/h)
+  }
   if ("c+" %in% con) { ## increasing first derivative
-    Ain <- rbind(Ain,diff(Ip,diff=2))
+    Ain <- rbind(Ain,D2)
     if ("m+" %in% con) { ## must be monotonic increasing at start
       sm$deriv <- 1
       Ain <- rbind(Ain,Predict.matrix.Bspline.smooth(sm,dp))
@@ -277,7 +287,7 @@ smooth.construct.sc.smooth.spec <- function(object,data,knots) {
       Ain <- rbind(Ain,Ip) ## all needed as minimum location not known in advance :-(
     }
   } else if ("c-" %in% con) { ## decreasing first derivative
-    Ain <- rbind(Ain,-diff(Ip,diff=2))
+    Ain <- rbind(Ain,-D2)
     if ("m+" %in% con) { ## must be monotonic increasing at end
       sm$deriv <- 1; dp[[1]] <- xint[2]
       Ain <- rbind(Ain,Predict.matrix.Bspline.smooth(sm,dp))
@@ -348,7 +358,7 @@ smooth.construct.scad.smooth.spec <- function(object,data,knots) {
 
 bSbfun <- function(beta,S,off) {
   bSb <- numeric(length(S))
-  for (j in 1:length(S)) {
+  for (j in seq_along(S)) {
     ii <- 1:ncol(S[[j]]) + off[j]-1
     bSb[j] <- beta[ii] %*% S[[j]] %*% beta[ii]
   }
@@ -429,7 +439,7 @@ scasm.pirls <- function(G,lsp,control,start=NULL,etastart=NULL,mustart=NULL,
      }
      z <- (eta - offset)[good] + (y - mu)[good]/mu.eta.val[good]
      w <- weights[good] * mu.eta.val[good]^2/variance(mu)[good]
-     start <- pcls(list(y=z,w=w,X=G$X[good,],C=G$C,S=G$S,off=G$off-1L,sp=exp(lsp),
+     start <- pcls(list(y=z,w=w,X=G$X[good,,drop=FALSE],C=G$C,S=G$S,off=G$off-1L,sp=exp(lsp),
                    p=G$beta0,Ain=G$Ain,bin = G$bin,active=0*attr(start,"active")))
      bSb <- bSbfun(start,G$S,G$off)
      eta <- drop(G$X %*% start)
@@ -540,15 +550,23 @@ scasm.pirls <- function(G,lsp,control,start=NULL,etastart=NULL,mustart=NULL,
   } ## main iteration
   
   if (!conv) warn[length(warn)+1] <- "scasm.pirls not converged"
+  ## Use the final mean, with full-length weights and working residuals.
+  mu.eta.val <- mu.eta(eta)
+  good <- weights > 0 & mu.eta.val != 0
+  w <- residuals <- numeric(nobs)
+  residuals[good] <- (y-mu)[good]/mu.eta.val[good]
+  w[good] <- weights[good]*mu.eta.val[good]^2/variance(mu)[good]
+  z <- (eta-offset)[good] + residuals[good]
+  bSb <- bSbfun(coef,G$S,G$off)
   bsr <- matrix(0,length(start),bs)
-  ng <- length(w)
+  ng <- sum(good)
   if (bs>0) for (k in 1:bs) { ## non-parametric bootstrap   
-    bsr[,k] <- pcls(list(y=z,w=w*tabulate(sample(ng,replace=TRUE),ng),X=G$X[good,],C=G$C,S=G$S,off=G$off-1L,sp=exp(lsp),
+    bsr[,k] <- pcls(list(y=z,w=w[good]*tabulate(sample(ng,replace=TRUE),ng),X=G$X[good,,drop=FALSE],C=G$C,S=G$S,off=G$off-1L,sp=exp(lsp),
                    p=start,Ain=G$Ain,bin = G$bin,active=attr(start,"active")))
   }		   
   ## weights are iterative and w prior below (w can be changed by initialization!)
-  list(coef=coef,bSb=bSb,niter=iter,pearson = sum(w*(z-eta)^2),weights=w, H = crossprod(G$X,w*G$X),
-       fitted.values=mu,linear.predictors=eta,residuals=z-eta,pdev=pdev,warn=warn,n=n,y=y,w=weights,bs=bsr) 
+  list(coef=coef,bSb=bSb,niter=iter,pearson = sum(w*residuals^2),weights=w, H = crossprod(G$X,w*G$X),
+       fitted.values=mu,linear.predictors=eta,residuals=residuals,pdev=pdev,warn=warn,n=n,y=y,w=weights,bs=bsr) 
 } ## scasm.pirls
 
 gH2ls <- function(b,g,R,eta=NULL,WX=NULL,St) {
@@ -749,6 +767,18 @@ scasm.newton <- function(G,lsp,control,start=NULL,scale.known=TRUE,bs=0) {
    
   } ## main loop
 
+  ## Commit the accepted candidate, including the convergence iteration.
+  coef <- start
+  bSb <- bSbfun(coef,G$S,G$off)
+  if (efam) {
+    mu <- G$family$linkinv(as.numeric(G$X %*% coef + G$offset))
+    dd <- dDeta(y,mu,G$w,theta,G$family,0)
+    H <- crossprod(G$X,dd$Deta2*G$X)
+  } else {
+    ll <- llf(y,G$X,coef,G$w,G$family,offset=G$offset,deriv=1)
+    H <- -2*ll$lbb
+  }
+
   if (!scale.known) { ## Get scale MLE conditional on mu and theta
     G$family$n.theta <- 0
     theta0 <- estimate.theta(theta,G$family,y,mu,scale = -1,wt=G$w,tol=1e-6)
@@ -777,10 +807,13 @@ scasm.newton <- function(G,lsp,control,start=NULL,scale.known=TRUE,bs=0) {
   }
   if (!feasible) stop("failed to find feasible starting values")
   if (iter==control$maxit) warn[length(warn)+1] <- "scasm.newton failed to converge"
+  pdev <- dev + sum(exp(lsp)*bSb)
   aic.model <- if (inherits(G$family,"general.family")) dev else G$family$aic(y,mu,theta,G$w,scale*sum(G$w))
 
   bsr <- matrix(0,length(start),bs)
   if (bs>0) { ## always fixed Hessian version
+    suppressWarnings(R <- chol(H/2+St,pivot=TRUE))
+    GS <- list(); Gsp <- Goff <- numeric(0)
     if (efam) {
       g <- matrix(0,ncol(G$X),bs)
       for (k in 1:bs) { ## bootstrap gradient vectors
@@ -901,8 +934,9 @@ trSiSZ <- function(G,zob) {
   k <- sum(sapply(sm,function(x) length(x$ZSZ)))
   if (k!=length(trS)) stop("sp and smooth length not matching")
   k <- 1
-  for (i in 1:length(sm)) {
+  for (i in seq_along(sm)) {
     m <- length(sm[[i]]$ZSZ)
+    if (!m) next
     if (m==1) {
       trS[k] <- suppressWarnings(Rrank(chol(sm[[i]]$ZSZ[[1]],pivot=TRUE)))/G$sp[k]
       k <- k + 1
@@ -931,6 +965,7 @@ lpdgDet <- function(A,rank=0) {
 ## lpdgDet(S);lpdgDet(S,4);sum(log(eigen(S)$values[1:4]))
    R <- suppressWarnings(chol(A,pivot=TRUE))
    r <- attr(R,"rank")
+   if (!r) return(list(ldet=0,r=0L))
    if (rank>0 && rank<r) r <- rank
    if (r < ncol(R)) R <- suppressWarnings(chol(tcrossprod(R[1:r,]),pivot=TRUE))
    return(list(ldet=2*sum(log(diag(R))),r=r))
@@ -943,11 +978,11 @@ ZSZproject <- function(G,zob) {
 ## which are the S matrices projected into the null space of
 ## any active constraints as stored in zob, produced by getZ
   sm <- G$smooth
-  for (k in 1:length(sm)) sm[[k]]$ZSZ <- sm[[k]]$S ## default
+  for (k in seq_along(sm)) sm[[k]]$ZSZ <- sm[[k]]$S ## default
   if (length(zob)) for (j in 1:length(zob)) { ## work through Null space object
     k <- zob[[j]]$i.smooth ## smooth this con applies to
     zq <- zob[[j]]$q
-    for (i in 1:length(sm[[k]]$S)) sm[[k]]$ZSZ[[i]] <- ## Z'S_jZ
+    for (i in seq_along(sm[[k]]$S)) sm[[k]]$ZSZ[[i]] <- ## Z'S_jZ
          qr.qty(zob[[j]]$qra,t(qr.qty(zob[[j]]$qra,sm[[k]]$S[[i]])[-(1:zq),,drop=FALSE]))[-(1:zq),,drop=FALSE] 
   }
   sm
@@ -1006,10 +1041,8 @@ ZHZtproj <- function(H,zob) {
     j0 <- max(jj) ## new source block end
     H1[ii,] <- H[jj,] 
   }
-  if (next.iup < nrow(H1)) { ## deal with any trailing unconstrained elements
-    ii <- iup[iup>=next.iup]
-    H1[ii,] <- H[j0+1:length(ii),]
-  }
+  ii <- iup[iup>=next.iup] ## trailing unconstrained elements
+  if (length(ii)) H1[ii,] <- H[j0+seq_along(ii),,drop=FALSE]
 
   ## Now pad out columns (as above but on cols)...
   H <- matrix(0,nrow(H1),nrow(H1))
@@ -1030,10 +1063,8 @@ ZHZtproj <- function(H,zob) {
     j0 <- max(jj)
     H[,ii] <- H1[,jj]
   }
-  if (next.iup < nrow(H1)) {
-    ii <- iup[iup>=next.iup]
-    H[,ii] <- H1[,j0+1:length(ii)]
-  }
+  ii <- iup[iup>=next.iup]
+  if (length(ii)) H[,ii] <- H1[,j0+seq_along(ii),drop=FALSE]
 
   ## H now contains original H, but with zero rows/cols inserted to
   ## facilitate multiplication by Z components...
@@ -1085,10 +1116,8 @@ Zbproj <- function(b,zob) {
     j0 <- max(jj) ## new source block end
     b1[ii] <- b[jj] 
   }
-  if (next.iup < length(b1)) { ## deal with any trailing unconstrained elements
-    ii <- iup[iup>=next.iup]
-    b1[ii] <- b[j0+1:length(ii)]
-  }
+  ii <- iup[iup>=next.iup] ## trailing unconstrained elements
+  if (length(ii)) b1[ii] <- b[j0+seq_along(ii)]
   for (j in 1:m) {
     ii <- zob[[j]]$ii
     #H[,ii] <- t(qr.qy(zob[[j]]$qra,t(H[,ii])))
@@ -1105,7 +1134,7 @@ getZ <- function(G,active=rep(0,0)) {
   sm <- G$smooth
   nac <- length(active) ## number of active inequality constraints
   Ain <- if (nac) G$Ain[active,,drop=FALSE] else NULL ## the active inequality constraints matrix  
-  for (k in 1:length(sm)) { ## work through the smooths
+  for (k in seq_along(sm)) { ## work through the smooths
     ii <- sm[[k]]$first.para:sm[[k]]$last.para ## columns related to this smooth
     if (!is.null(G$C)) { ## are there fixed constraints?
       i <- rowSums(G$C[,ii,drop=FALSE]!=0)!=0 ## constraints relevant to this term
@@ -1142,14 +1171,14 @@ Stot <- function(G,root=TRUE,sp=NULL) {
     nors <- norm(S)
     if (nors>0) S <- S/nors ## penalize departure from constraints
   }  
-  for (i in 1:m) {
+  for (i in seq_len(m)) {
     ii <- G$off[i] + 1:ncol(G$S[[i]]) - 1
     S[ii,ii] <- S[ii,ii] + sp[i]*G$S[[i]]
   }
   if (root) {
     suppressWarnings(R <- chol(S,pivot=TRUE))
     r <- attr(R,"rank");piv <- attr(R,"pivot")
-    R <- R[1:r,]; R[,piv] <- R
+    R <- R[seq_len(r),,drop=FALSE]; R[,piv] <- R
   } else R <- NULL
   list(S=S,R=R) ## R'R = S
 } ## Stot
@@ -1158,10 +1187,10 @@ lsp.cov <- function(G,Vb,beta,n=1000) {
 ## Obtains approx cov matrix of log smoothing params by simulation.
 ## Based on fact that main uncertainty in EFS log sp estimation are
 ## the log(b'S_jb) terms...   
-  m <- length(G$S); if (!m) return(NULL)
+  m <- length(G$S); if (!m) return(matrix(0,0,0))
   b <- rmvn(n,as.numeric(beta),Vb) ## n by p matrix of replicate coefs
   bSb <- matrix(0,n,m)
-  for (i in 1:m) {
+  for (i in seq_len(m)) {
     ii <- G$off[i] + 1:ncol(G$S[[i]]) - 1
     bSb[,i] <- rowSums((b[,ii] %*% G$S[[i]]) * b[,ii])
   }
@@ -1171,9 +1200,9 @@ lsp.cov <- function(G,Vb,beta,n=1000) {
 imp.diff <- function(G,Hi,sp,beta) {
 ## implicit differentiation to get dbeta/drho_j
 ## Hi is the inverse Hessian (unscaled cov matrix)
-  m <- length(G$S); if (!m) return(NULL)
+  m <- length(G$S); if (!m) return(matrix(0,length(beta),0))
   b1 <- matrix(0,length(beta),m)
-  for (i in 1:m) {
+  for (i in seq_len(m)) {
     ii <- G$off[i] + 1:ncol(G$S[[i]]) - 1
     b1[,i] <- Hi[,ii] %*% G$S[[i]] %*% beta[ii] * sp[i]
   }
@@ -1201,6 +1230,7 @@ scasm.fit <- function(G,control=gam.control(),gamma=1,bs=0,...) {
     }
   }
 
+  nobs <- sum(G$w>0)
   G$Eb <- Stot(G,TRUE)$R ## balanced root penalty to regularize initialization
 
   lsp <- if (length(G$sp)>0) log(initial.spg(G$X,G$y,G$w,G$family,G$S,G$rank,G$off,
@@ -1212,7 +1242,9 @@ scasm.fit <- function(G,control=gam.control(),gamma=1,bs=0,...) {
   scale.known <- (G$family$family %in% c("poisson","binomial")) ||
                  (efam && is.null(G$family$scale)) ||
 		 (!is.null(G$family$scale) && G$family$scale > 0) 		 
-  start <- NULL; scale <- 1;G$sp <- exp(L%*%lsp+G$lsp0)
+  scale <- if (scale.known && !is.null(G$family$scale) && G$family$scale>0)
+             G$family$scale else 1
+  start <- NULL;G$sp <- exp(L%*%lsp+G$lsp0)
   dlsp <- lsp*0;alpha <- dlsp+1
   eps <- .01;
   for (i in 1:200) { ## main loop
@@ -1223,10 +1255,10 @@ scasm.fit <- function(G,control=gam.control(),gamma=1,bs=0,...) {
     zob <- getZ(G,active)
     v <- getVb(G,H=fit$H,p=fit$coef,zob=zob,project = TRUE)
     if (efam) {
-      if (!scale.known) fit$scale <- fit$scale*nrow(G$X)/(nrow(G$X)-sum(v$edf))
+      if (!scale.known) fit$scale <- fit$scale*nobs/(nobs-sum(v$edf))
       G$family$scale <- fit$scale ## updated scale estimate
     }  
-    if (!scale.known) scale <- if (is.null(fit$scale)) fit$pearson/(nrow(G$X)-sum(v$edf)) else fit$scale
+    if (!scale.known) scale <- if (is.null(fit$scale)) fit$pearson/(nobs-sum(v$edf)) else fit$scale
     if (length(lsp)==0) break
     trS <- trSiSZ(G,zob)
     redf <- drop(t(L)%*%((trS-v$sedf)*G$sp)) ## residual EDF per sp

@@ -19,7 +19,7 @@ model with model matrix \code{X}.}
 
 \item{w}{is the weight vector used in fitting, or the weight matrix used 
 in fitting (i.e. supplied to \code{magic}, if one was.). If \code{w} is a vector then its
-elements are typically proportional to reciprocal variances (but could even be negative). 
+elements are typically proportional to reciprocal standard deviations (but could even be negative). 
 If \code{w} is a matrix then 
 \code{t(w)\%*\%w} should typically give
 the inverse of the covariance matrix of the response data supplied to \code{magic}.}

@@ -131,7 +131,7 @@ void boundary(int *G, double *d, double *dto, double *x0, double *y0, double *dx
         if (xl < x1) {xl = x1;yl = y1;}
         if (xl > x2) {xl = x2;yl = y2;} /* constrained to *within* segment */
          
-        dist_to = sqrt((xl-xc)*(xl-xc) + (yl-yc)*(yl-yc));
+        dist_to = sqrt((xl-x1-xc)*(xl-x1-xc) + (yl-y1-yc)*(yl-y1-yc));
         kk = (j-i) * *ny + k;
  
         if (dist_to < dto[kk] || dto[kk]<0) { 
@@ -188,7 +188,7 @@ void boundary(int *G, double *d, double *dto, double *x0, double *y0, double *dx
         if (yl < y1) {xl = x1;yl = y1;}
         if (yl > y2) {xl = x2;yl = y2;} /* constrained to *within* segment */
          
-        dist_to = sqrt((xl-xc)*(xl-xc) + (yl-yc)*(yl-yc));
+        dist_to = sqrt((xl-x1-xc)*(xl-x1-xc) + (yl-y1-yc)*(yl-y1-yc));
         kk = k * *ny + j-i;
  
         if (dist_to < dto[kk] || dto[kk]<0) { 
@@ -281,7 +281,7 @@ void pde_coeffs(int *G,double *x,int *ii,int *jj,int *n,int *nx,int *ny,double *
 
 
 void gridder(double *z,double *x,double *y,int *n,double *g, int *G,int *nx, int *ny,double *x0, 
-             double *y0,double *dx,double *dy,double NA_code) {
+             double *y0,double *dx,double *dy,double *NA_code) {
 /* Takes solution g indexed by ny by nx matrix G. lower left cell of G is centred at x0, y0 and 
    cell sizes are dx by dy. 
 
@@ -290,7 +290,7 @@ void gridder(double *z,double *x,double *y,int *n,double *g, int *G,int *nx, int
    times with same geometry. 
 */
   int i,ix,iy,ok,Gthresh,Gk,k,ok00,ok01,ok10,ok11;
-  double xx,yy,xx0,yy0,dmax,xa,ya,g00=0.0,g01=0.0,g10=0.0,g11=0.0,b0,b1,b2,b3,dist,d1;
+  double xx,yy,xx0,yy0,dmax,xa,ya,xb,yb,g00=0.0,g01=0.0,g10=0.0,g11=0.0,b0,b1,b2,b3,dist,d1;
   dmax = (*dx * *dx + *dy * *dy)*2;
   xx0 = *x0;yy0 = *y0;
   Gthresh = - *nx * *ny; /* G below with implies out of area */
@@ -349,34 +349,32 @@ void gridder(double *z,double *x,double *y,int *n,double *g, int *G,int *nx, int
       z[i] = b0 + b1 * xx + b2 * yy + b3 * xx * yy; 
    
     } else if (!ok) { /* no good neighbours - NA */
-      z[i] = NA_code;
+      z[i] = *NA_code;
     } else { /* resort to nearest neighbour */
       xa = xx - xx0 - ix * *dx;
       ya = yy - yy0 - iy * *dy;
+      xb = *dx - xa;yb = *dy - ya;
       dist = dmax;
       if (ok00) {  
         dist = xa*xa + ya*ya;
         z[i] = g00;
       }
       if (ok01) {
-        ya = *dy - ya;
-	d1 = xa*xa + ya*ya;
+        d1 = xa*xa + yb*yb;
         if (d1 < dist) {
           dist=d1;
           z[i] = g01;
         }
       }
       if (ok11) {
-        xa = *dx - xa;
-	d1 = xa*xa + ya*ya;
+        d1 = xb*xb + yb*yb;
         if (d1 < dist) {
           dist=d1;
           z[i] = g11;
         }
       }
       if (ok10) {
-        ya = *dy - ya;
-	d1 = xa*xa + ya*ya;
+        d1 = xb*xb + ya*ya;
         if (d1 < dist) {
           z[i] = g10;
         }

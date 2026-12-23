@@ -2104,6 +2104,7 @@ SEXP RSGup(SEXP R,SEXP U,SEXP Gcs,SEXP Gij) {
     gij[ng] = k; gij[ng+pm] = p;
     gcs[ng] = c0; gcs[ng+pm] = s0; ng++;
   } /* R col loop */
+  FREE(Rif);
   return(R_NilValue);
 } /* RSGup */  
 
@@ -2869,6 +2870,8 @@ void mgcv_pforwardsolve(double *R,int *r,int *c,double *B,double *C, int *bc,int
 { double *pR,*pC,alpha=1.0;
   int cpt,cpf,nth,i,cp;
   char side='L',uplo='U',transa='T',diag='N';
+  if (*bc==0 || *c==0) return;
+  if (*nt<1) *nt=1;
   cpt = *bc / *nt; /* cols per thread */
   if (cpt * *nt < *bc) cpt++;
   nth = *bc/cpt;
@@ -2895,6 +2898,8 @@ void mgcv_pbacksolve(double *R,int *r,int *c,double *B,double *C, int *bc,int *n
 { double *pR,*pC,alpha=1.0;
   int cpt,cpf,nth,i,cp;
   char side='L',uplo='U',transa='N',diag='N';
+  if (*bc==0 || *c==0) return;
+  if (*nt<1) *nt=1;
   cpt = *bc / *nt; /* cols per thread */
   if (cpt * *nt < *bc) cpt++;
   nth = *bc/cpt;
@@ -3768,6 +3773,30 @@ void mgcv_trisymeig(double *d,double *g,double *v,int *n,int *getvec,int *descen
 
 
 
+static void lanczos_full(double *A,double *U,double *D,int n,int *m,int *lm,int biggest) {
+/* Exact breakdown leaves an invariant Krylov subspace. Use the full
+   eigendecomposition so requested eigenpairs outside it are not missed. */
+  double *V,*ev;
+  int i,j,k,total=*m+*lm,upper=0,lower=0,divide=0,one=1;
+  V=CALLOC((size_t)n*n,sizeof(double));
+  ev=CALLOC((size_t)n,sizeof(double));
+  for (j=0;j<n;j++) for (i=0;i<n;i++)
+    V[i+(ptrdiff_t)n*j]=A[i+(ptrdiff_t)n*j];
+  mgcv_symeig(V,ev,&n,&divide,&one,&one);
+  if (biggest) {
+    while (upper+lower<total) {
+      if (fabs(ev[upper])>=fabs(ev[n-1-lower])) upper++; else lower++;
+    }
+    *m=upper;*lm=lower;
+  }
+  for (k=0;k<total;k++) {
+    j=k<*m ? k:n-(total-k);
+    D[k]=ev[j];
+    for (i=0;i<n;i++) U[i+(ptrdiff_t)n*k]=V[i+(ptrdiff_t)n*j];
+  }
+  FREE(V);FREE(ev);
+}
+
 void Rlanczos(double *A,double *U,double *D,int *n, int *m, int *lm,double *tol,int *nt) {
 /* Faster version of lanczos_spd for calling from R.
    A is n by n symmetric matrix. Let k = m + max(0,lm).
@@ -3912,7 +3941,12 @@ void Rlanczos(double *A,double *U,double *D,int *n, int *m, int *lm,double *tol,
 
     /* calculate b[j]=||z||.... */
     for (xx=0.0,zp=z,p0=zp+*n;zp<p0;zp++) xx += *zp * *zp;
-    b[j]=sqrt(xx); 
+    b[j]=sqrt(xx);
+    if (b[j]==0.0 && j<*n-1) {
+      lanczos_full(A,U,D,*n,m,lm,biggest);
+      j=*n;
+      goto lanczos_cleanup;
+    }
   
      /* get q[j+1]      */
     if (j < *n-1)
@@ -3955,7 +3989,7 @@ void Rlanczos(double *A,double *U,double *D,int *n, int *m, int *lm,double *tol,
           while (pi+ni < *m) if (fabs(d[pi])>= fabs(d[j-ni])) { /* include d[pi] in largest set */
               if (err[pi]>max_err) {converged=0;break;} else pi++;
 	    } else { /* include d[j-ni] in largest set */
-              if (err[ni]>max_err) {converged=0;break;} else ni++;
+              if (err[j-ni]>max_err) {converged=0;break;} else ni++;
             }
    
           if (converged) {
@@ -3997,6 +4031,7 @@ void Rlanczos(double *A,double *U,double *D,int *n, int *m, int *lm,double *tol,
     for (xx=v[l + kk * vlength],p0=U + k * *n,p1 = p0 + *n,qp=q[l];p0<p1;p0++,qp++) *p0 += *qp * xx;
   }
  
+lanczos_cleanup:
   /* clean up..... */
   FREE(a);
   FREE(b);

@@ -39,14 +39,19 @@ logexm1 <- function(x) {
 } ## logexm1
 
 dpnorm <- function(x0,x1,log.p=FALSE) {
-  ## Cancellation avoiding evaluation of
-  ## exp(a1)*pnorm(x1)-exp(a0)*pnorm(x0) or its log
-  if (any(x0>=x1)) warning("some x0>=x1")
+  ## Cancellation avoiding evaluation of pnorm(x1)-pnorm(x0), or its log.
+  if (!length(x0)||!length(x1)) return(numeric(0))
+  n <- max(length(x0),length(x1))
+  if (n%%length(x0)||n%%length(x1))
+    warning("longer object length is not a multiple of shorter object length")
+  x0 <- rep(x0,length.out=n);x1 <- rep(x1,length.out=n)
+  if (any(x0>=x1,na.rm=TRUE)) warning("some x0>=x1")
   ## first avoid 1-1 problems by exchanging and changing sign of double +ve
-  ii <- x1>0&x0>0
+  ii <- which(x1>0&x0>0)
   d <- x0[ii];x0[ii] <- -x1[ii];x1[ii] <- -d
   p0 <- pnorm(x0,log.p=TRUE); p1 <- pnorm(x1,log.p=TRUE)
-  dp <- p0 + logexm1(p1-p0)
+  dp <- p1 + log(-expm1(p0-p1))
+  dp[which(p1 == -Inf | x0 == x1)] <- -Inf
   if (log.p==FALSE) dp <- exp(dp) 
   dp
 } ## dpnorm
@@ -237,7 +242,7 @@ XWXband <- function(X,k,w=rep(1,nrow(X)),B=NULL) {
       k[1] <- 0 ## have to start from leading diagonal
     } else {
       k[1] <- nrow(B) ## first new diagonal required
-      if (k[1]>k[2]) return(B[1:(k[2]+1),]) ## already have all needed!
+      if (k[1]>k[2]) return(B[1:(k[2]+1),,drop=FALSE]) ## already have all needed!
     }
   } 
   D <- matrix(0,diff(k)+1,p)
@@ -304,7 +309,7 @@ XWXd <- function(X,w,k,ks,ts,dt,v,qc,nthreads=1,drop=NULL,ar.stop=-1,ar.row=-1,a
       if (is.null(lt)) lpi <- rpi
       else if (is.null(rt)) rpi <- lpi
       ldrop <- which(lpi %in% drop)
-      rdrop <- which(lpi %in% drop)
+      rdrop <- which(rpi %in% drop)
     } else rdrop <- ldrop <- drop 
 
     if (is.null(lt)&&is.null(rt)) {
@@ -316,8 +321,8 @@ XWXd <- function(X,w,k,ks,ts,dt,v,qc,nthreads=1,drop=NULL,ar.stop=-1,ar.row=-1,a
     rt <- as.integer(rt-1)
     XWX <- .Call(C_sXWXd,m,w,lt,rt,nthreads)
     if (!is.null(drop)) {
-      Dl <- Diagonal(ncol(XWX),1)
-      XWX <- Dl[-ldrop,] %*% XWX %*% t(Dl[-rdrop,])
+      if (length(ldrop)) XWX <- XWX[-ldrop,,drop=FALSE]
+      if (length(rdrop)) XWX <- XWX[,-rdrop,drop=FALSE]
     }
     return(XWX) ## note that this is sparse
   } ## sparse case 
@@ -334,7 +339,8 @@ XWXd <- function(X,w,k,ks,ts,dt,v,qc,nthreads=1,drop=NULL,ar.stop=-1,ar.row=-1,a
     .Call(C_CXWXd0,XWX,as.double(unlist(X)),w,k-1L,as.integer(ks-1L),as.integer(m),as.integer(p),
           as.integer(ts-1L), as.integer(dt),as.double(unlist(v)),as.integer(qc),as.integer(nthreads),
 	  as.integer(ar.stop-1L),as.double(ar.w))
-    XWX <- if (is.null(drop)) matrix(XWX[1:pt^2],pt,pt) else matrix(XWX[1:pt^2],pt,pt)[-drop,-drop]
+    XWX <- matrix(XWX[1:pt^2],pt,pt)
+    if (length(drop)) XWX <- XWX[-drop,-drop,drop=FALSE]
     
   } else {
     lpip <- attr(X,"lpip") ## list of coefs for each term
@@ -366,9 +372,9 @@ XWXd <- function(X,w,k,ks,ts,dt,v,qc,nthreads=1,drop=NULL,ar.stop=-1,ar.row=-1,a
     XWX <- matrix(XWX[1:(length(lpi)*length(rpi))],length(lpi),length(rpi))
     if (!is.null(drop)) {
       ldrop <- which(lpi %in% drop)
-      rdrop <- which(lpi %in% drop)
-      if (length(ldrop)>0||length(rdrop)>0) XWX <-
-        if (length(ldrop==0)) XWX[,-rdrop] else if (length(rdrop)==0) XWX[-ldrop,] else XWX[-ldrop,-rdrop]
+      rdrop <- which(rpi %in% drop)
+      if (length(ldrop)) XWX <- XWX[-ldrop,,drop=FALSE]
+      if (length(rdrop)) XWX <- XWX[,-rdrop,drop=FALSE]
     }
   }
   XWX
@@ -454,13 +460,14 @@ Xbd <- function(X,beta,k,ks,ts,dt,v,qc,drop=NULL,lt=NULL,nthreads=1) {
 ## note that drop may contain the index of columns of X to drop before multiplying by beta.
 ## equivalently we can insert zero elements into beta in the appropriate places.
 ## if lt if not NULL then it lists the discrete terms to include (from X)
+  matrix.beta <- is.matrix(beta)
   n <- if (is.matrix(k)) nrow(k) else length(k) ## number of data
   m <- unlist(lapply(X,nrow)) ## number of rows in each discrete model matrix
   p <- unlist(lapply(X,ncol)) ## number of cols in each discrete model matrix
   nx <- length(X) ## number of model matrices
   if (length(p)!=nx) stop("something wrong with matrix list - not all matrices?")
   nt <- length(ts) ## number of terms
-  if (!is.null(drop)) { 
+  if (length(drop)) {
     b <- if (is.matrix(beta)) matrix(0,nrow(beta)+length(drop),ncol(beta)) else rep(0,length(beta)+length(drop))
     if (is.matrix(beta)) b[-drop,] <- beta else b[-drop] <- beta
     beta <- b
@@ -473,7 +480,7 @@ Xbd <- function(X,beta,k,ks,ts,dt,v,qc,drop=NULL,lt=NULL,nthreads=1) {
   lpip <- attr(X,"lpip")
   if (!is.null(lpip)) { ## then X list may not be in coef order...
     lpip <- unlist(lpip[lt])
-    beta <- if (is.matrix(beta)) beta[lpip,] else beta[lpip] ## select params required in correct order
+    beta <- if (is.matrix(beta)) beta[lpip,,drop=FALSE] else beta[lpip] ## select params required in correct order
   }
   if (inherits(X[[1]],"dgCMatrix")) { ## the marginals are sparse
     ## create list for passing to C
@@ -488,7 +495,7 @@ Xbd <- function(X,beta,k,ks,ts,dt,v,qc,drop=NULL,lt=NULL,nthreads=1) {
     beta <- as.matrix(beta);storage.mode(beta) <- "double"
     lt <- as.integer(lt-1)
     Xb <- .Call(C_sXbd,m,beta,lt)
-    if (bc>1) Xb <- matrix(Xb,ncol=bc)
+    if (matrix.beta) Xb <- matrix(Xb,n,bc)
   } else { ## dense marginals case
   
     #oo <- .C(C_Xbd,f=as.double(rep(0,n*bc)),beta=as.double(beta),X=as.double(unlist(X)),k=as.integer(k-1),
@@ -513,7 +520,7 @@ diagXVXd <- function(X,V,k,ks,ts,dt,v,qc,drop=NULL,nthreads=1,lt=NULL,rt=NULL) {
 ijXVXd <- function(i,j,X,V,k,ks,ts,dt,v,qc,drop=NULL,nthreads=1,lt=NULL,rt=NULL) {
 ## discrete computation of scattered elements XVX'[i,j]. i and j are vectors of indices
   if (is.matrix(k)) {
-    ki <- k[i,];kj <- k[j,]
+    ki <- k[i,,drop=FALSE];kj <- k[j,,drop=FALSE]
   } else {
     ki <- k[i];kj <- k[j]
   }
@@ -555,6 +562,7 @@ workXVXd <- function(X,V,k,k1,ks,ts,dt,v,qc,drop=NULL,nthreads=1,lt=NULL,rt=NULL
       V <- V[lpi,rpi,drop=FALSE] ## select part of V required in correct order
     }
     lt <- as.integer(lt-1);rt <- as.integer(rt-1)
+    if (!inherits(V,"dgCMatrix")) V <- as(as(as(V,"dMatrix"),"generalMatrix"),"CsparseMatrix")
     D <- .Call(C_sdiagXVXt,m , V, lt, rt)
   } else { ## dense marginals
     if (!is.null(drop)) { 
@@ -596,8 +604,9 @@ choldrop <- function(R,k) {
 ## which case RR'=A...
   n <- as.integer(ncol(R))
   k1 <- as.integer(k-1)
-  ut <- as.integer(as.numeric(R[1,2]!=0))
   if (k<1||k>n) return(R)
+  if (n==1L) return(matrix(numeric(0),0,0))
+  ut <- as.integer(any(R[upper.tri(R)]!=0))
   Rup <- matrix(0,n-1,n-1)
   #oo <- .C(C_chol_down,R=as.double(R),Rup=as.double(Rup),n=as.integer(n),k=as.integer(k-1),ut=as.integer(ut))
   .Call(C_mgcv_chol_down,R,Rup,n,k1,ut)
@@ -613,7 +622,7 @@ cholup <- function(R,u,up=TRUE) {
   eps <- as.double(.Machine$double.eps)
   R1 <- R * 1.0
   .Call(C_mgcv_chol_up,R1,u,n,up,eps)
-  if (up==0) if ((n>1 && R1[2,1] < -1)||(n==1&&u[1]>R[1])) stop("update not positive definite")
+  if (up==0) if ((n>1 && R1[2,1] < -1)||(n==1&&abs(u[1])>=abs(R[1]))) stop("update not positive definite")
   R1
 } ## cholup
 
@@ -660,7 +669,8 @@ pinv <- function(X,svd=FALSE) {
 ## a pseudoinverse for n by p, n>p matrices
   qrx <- qr(X,tol=0,LAPACK=TRUE)
   R <- qr.R(qrx);Q <- qr.Q(qrx) 
-  rr <- Rrank(R) 
+  rr <- Rrank(R)
+  if (rr==0) return(X*0)
   if (svd&&rr<ncol(R)) {
     piv <- 1:ncol(X); piv[qrx$pivot] <- 1:ncol(X)
     er <- svd(R[,piv])
@@ -851,7 +861,10 @@ Mlanczos <- function(A,v0,M,Av = function(A,v) A%*%v,n=ncol(A)) {
 ## The function is used to find an approximate eigen value CDF for A
 ## as described in Lin, Saad and Yang (2016) SIAM Review 58(1), 34-65
 ## section 3.2.1 in particular.
-  v0.norm <- sqrt(sum(v0^2)) 
+  v0.norm <- sqrt(sum(v0^2))
+  if (!is.finite(v0.norm)||v0.norm==0) stop("v0 must be finite and nonzero")
+  M <- min(M,n)
+  breakdown <- FALSE
   gamma <- epsilon <- rep(0,M)
   q <- matrix(v0/v0.norm,n,M)
   for (j in 1:M) {
@@ -859,28 +872,31 @@ Mlanczos <- function(A,v0,M,Av = function(A,v) A%*%v,n=ncol(A)) {
     if (j==1) vAv <- sum(v0*c)*v0.norm ## v0'Av0 - useful for estimating tr(A)
     gamma[j] <- sum(c*q[,j])
     c <- c - gamma[j]*q[,j]  
-    if (j>1) {
-      c <- c - epsilon[j-1]*q[,j-1]
-      cq <- drop(t(c) %*% q[,1:j,drop=FALSE]) 
-      c <- c - colSums(cq*t(q[,1:j]))
-      cq <- drop(t(c) %*% q[,1:j,drop=FALSE]) 
-      c <- c - colSums(cq*t(q[,1:j]))
-    }
+    if (j>1) c <- c - epsilon[j-1]*q[,j-1]
+    cq <- drop(t(c) %*% q[,1:j,drop=FALSE])
+    c <- c - colSums(cq*t(q[,1:j,drop=FALSE]))
+    cq <- drop(t(c) %*% q[,1:j,drop=FALSE])
+    c <- c - colSums(cq*t(q[,1:j,drop=FALSE]))
     epsilon[j] <- sqrt(sum(c^2))
+    if (epsilon[j]<=.Machine$double.eps*max(abs(gamma[1:j]),epsilon[1:j])) {
+      epsilon[j] <- 0
+      breakdown <- TRUE
+      break
+    }
     if (j<M) q[,j+1] <- c/epsilon[j]
   }
-  et <- treig(gamma,epsilon,descend=FALSE,vec=TRUE)
+  et <- treig(gamma[1:j],epsilon[1:j],descend=FALSE,vec=TRUE)
   ## compute error bounds on the eigenvalues of
   ## A using the method described in section 3.2 of
   ## Parlett, BN (1998) The Symmetric Eigenvalue Problem, SIAM
-  err <- abs(et$vectors[M,])*epsilon[M]
+  err <- abs(et$vectors[j,])*epsilon[j]
   theta <- c(0,et$values)
   tau <- et$vectors[1,]
   eta <- c(0,cumsum(tau^2))
   ## theta is vector of eigenvalues at which CDF jumps
   ## tau^2 is jump size, eta is CDF at theta
   ## lam.ub is upper bound on larget eigenvalue
-  list(theta=theta,tau=tau,eta=eta,err=err,vAv=vAv)
+  list(theta=theta,tau=tau,eta=eta,err=err,vAv=vAv,breakdown=breakdown)
 } ## Mlanczos
 
 eigen.approx <- function(A,Av = function(A,v) A%*%v,M=20,n.rep=20,n=ncol(A),seed=1) {
@@ -898,7 +914,11 @@ eigen.approx <- function(A,Av = function(A,v) A%*%v,M=20,n.rep=20,n=ncol(A),seed
 ## CDF in a way that is unhelpful for rank deficient matrices.
 ## The Gaussian kernel approach would probably be prefereable for full rank matrices,
 ## since it then benefits from the extra stability of kernel smoothing.
-   if (is.finite(seed)) a <- temp.seed(seed) ## seed RNG and store state
+   if (is.finite(seed)) {
+     a <- temp.seed(seed)
+     on.exit(temp.seed(a),add=TRUE)
+   }
+   complete <- TRUE
    eva <- rep(0,n)
    trA <- rep(0,n.rep)
    tol <- .Machine$double.eps^.5
@@ -906,15 +926,28 @@ eigen.approx <- function(A,Av = function(A,v) A%*%v,M=20,n.rep=20,n=ncol(A),seed
      v0 <- rnorm(n)
      lz <- Mlanczos(A,v0,M=M,Av=Av,n=n)
      trA[r] <- lz$vAv
+     m <- length(lz$tau)
+     if (m==n) {
+       eva <- eva + pmax(0,lz$theta[-1])
+       next
+     }
+     if (lz$breakdown) {
+       ## Use the quadrature weights after breakdown.
+       eta <- lz$eta/tail(lz$eta,1)
+       ii <- findInterval((seq_len(n)-.5)/n,eta,all.inside=TRUE)
+       eva <- eva + pmax(0,lz$theta[ii+1L])
+       next
+     }
+     complete <- FALSE
      ## following is suggested in Appendix C of LSY, and is quite important
      ## to avoid slight downward bias...
-     eta1 <- c(0,(lz$eta[1:M]*0.5+0.5*lz$eta[1:M+1])) 
+     eta1 <- c(0,(lz$eta[1:m]*0.5+0.5*lz$eta[1:m+1])) 
      eta1[2] <-  lz$eta[2] ## correction to avoid over-estimation in lower tail if rank def
-     conv <- lz$err<lz$theta[M+1]*tol ## these eigenvalues are converged
+     conv <- lz$err<lz$theta[m+1]*tol ## these eigenvalues are converged
      upper.uconv <- if (any(!conv)) max(which(!conv)) else 0 ## last uncoverged
-     n.conv <- M - upper.uconv ## number converged
+     n.conv <- m - upper.uconv ## number converged
      lz$theta[lz$theta<0] <- 0
-     theta.conv <- if (n.conv) lz$theta[(upper.uconv+1):M+1] else rep(0,0)
+     theta.conv <- if (n.conv) lz$theta[(upper.uconv+1):m+1] else rep(0,0)
      if (upper.uconv) {
        eta <- eta1[1:(upper.uconv+1)]
        theta <- lz$theta[1:(upper.uconv+1)]
@@ -925,10 +958,9 @@ eigen.approx <- function(A,Av = function(A,v) A%*%v,M=20,n.rep=20,n=ncol(A),seed
        eva <- eva + c(rep(0,n-n.conv),theta.conv)
      }
    }
-   if (is.finite(seed)) temp.seed(a) ## restore RNG state
    eva <- eva/n.rep
    trA.sd <- sd(trA)/sqrt(n.rep);trA <- mean(trA)
-   if (abs(sum(eva)-trA)>2.5*trA.sd) { ## evidence for bias in eigen-spectrum
+   if (!complete && is.finite(trA.sd) && abs(sum(eva)-trA)>2.5*trA.sd) { ## evidence for bias in eigen-spectrum
      eva <- eva*trA/sum(eva) ## correction
    }
    eva
@@ -1029,6 +1061,7 @@ pdev <- function(A) {
     if (length(ii)) diag(A)[ii] <- -1e-30 ## Avoid C code having to insert extra non-zeroes
     mod <- .Call(C_spdev,A)
   } else { ## dense matrix
+    if (!is.double(A)) storage.mode(A) <- "double"
     mod <- .Call(C_dpdev,A)
   }
   if (mod>0) attr(A,"modified") <- mod

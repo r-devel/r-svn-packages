@@ -316,7 +316,7 @@ void gen_tps_poly_powers(int *pi,int *M,int *m, int *d);
 void boundary(int *G, double *d, double *dto, double *x0, double *y0, double *dx, double *dy,
               int *nx, int *ny, double *x, double *y,double *break_code, int *n, int *nb);
 void gridder(double *z,double *x,double *y,int *n,double *g, int *G,int *nx, int *ny,double *x0, 
-             double *y0,double *dx,double *dy,double NA_code);
+             double *y0,double *dx,double *dy,double *NA_code);
 void pde_coeffs(int *G,double *x,int *ii,int *jj,int *n,int *nx,int *ny,double *dx,double *dy);
 
 /* sparse smooth related routines */

@@ -23,6 +23,8 @@ present, and reparameterization needs checking (also for bam).
 
 1.9-6
 
+* Fixes from an extensive AI code review. 
+
 * ziP, scat and betar weight handling corrections.
 
 * cnorm, clog and bcg derivative fixes. 

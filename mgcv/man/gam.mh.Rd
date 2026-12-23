@@ -10,7 +10,7 @@ gam.mh(b,ns=10000,burn=1000,t.df=40,rw.scale=.25,thin=1)
 }
 %- maybe also `usage' for other objects documented here.
 \arguments{
- \item{b}{a fitted model object from \code{\link{gam}}. \code{\link{bam}} fits are not supported.}
+ \item{b}{a fitted model object from \code{\link{gam}}. \code{\link{bam}} fits are not supported. Fits using \code{H}, \code{min.sp} or a precomputed setup \code{G} are not supported, since fixed penalties are not retained in the fitted object.}
  \item{ns}{the number of samples to generate.}
  \item{burn}{the length of any initial burn in period to discard (in addition to \code{ns}).}
  \item{t.df}{degrees of freedom for static multivariate t proposal. Lower for heavier tailed proposals.}

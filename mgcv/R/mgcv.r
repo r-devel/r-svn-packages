@@ -12,10 +12,10 @@ Rrank <- function(R,tol=.Machine$double.eps^.9) {
       rank <- if (abs(R[1,1])>tol) 1 else 0 
     } else { ## something to actually do
       ok <- TRUE
-      while (ok) {
+      while (ok && rank>0) {
         Rcond <- .C(C_R_cond,R=as.double(R),r=as.integer(m),c=as.integer(rank),
                     work=as.double(rep(0,4*m)),Rcond=as.double(1))$Rcond
-        if (Rcond*tol<1) ok <- FALSE else rank <- rank - 1  
+        if (is.finite(Rcond) && Rcond*tol<1) ok <- FALSE else rank <- rank - 1  
       }
     }
   } 
@@ -105,15 +105,22 @@ lp <- function(c,A,b,C=NULL,d=NULL,Bi=NULL,maxit=max(1000,nrow(A)*10),phase1=FAL
   }
   p <- ncol(A);m <- nrow(A)
   if (is.null(Bi)) { ## find Bi
-    x <- feasible(A,b)
+    x <- feasible(A,b,maxit=maxit)
     Bi <- which(x!=0)
+    ## A feasible vertex can have zero-valued basic variables.
+    if (length(Bi)<m) {
+      cand <- c(Bi,setdiff(seq_len(p),Bi))
+      qra <- qr(A[,cand,drop=FALSE])
+      if (qra$rank<m) stop("constraint matrix must have full row rank")
+      Bi <- cand[qra$pivot[seq_len(m)]]
+    }
   }
-  Ni <- (1:p)[-Bi] ## currently excluded
+  Ni <- setdiff(seq_len(p),Bi) ## currently excluded
   conv <- FALSE
-  B <- A[,Bi];
+  B <- A[,Bi,drop=FALSE];
   qrb <- qr(t(B)); Q <- qr.Q(qrb); R <- qr.R(qrb)
   for (i in 1:maxit) {  
-    N <- A[,Ni]
+    N <- A[,Ni,drop=FALSE]
     # equivalent to xb <- solve(B,b)...
     xb <- Q%*%forwardsolve(R,b,upper.tri=TRUE,transpose=TRUE)
     # equivalent to sn <- c[Ni] - drop(t(N)%*%solve(t(B),c[Bi]))...
@@ -427,8 +434,8 @@ interpret.gam0 <- function(gf,textra=NULL,extra.special=NULL)
     }
   }    
   if (!is.null(off)) { ## deal with offset 
-    av[kp] <- as.character(attr(tf,"variables")[1+off])
-    kp <- kp+1          
+    av <- c(av,as.character(attr(tf,"variables")[1+off]))
+    kp <- kp+length(off)          
   }
 
   pf <- paste(response,"~",paste(av,collapse=" + "))
@@ -994,7 +1001,7 @@ gam.setup.list <- function(formula,pterms,
 
   flpi <- lpi <- list()
   for (i in 1:formula$nlp) lpi[[i]] <- rep(0,0)
-  lpi[[1]] <- 1:ncol(G$X) ## lpi[[j]] is index of cols for jth linear predictor 
+  lpi[[1]] <- seq_len(ncol(G$X)) ## lpi[[j]] is index of cols for jth linear predictor 
   flpi[[1]] <- formula[[1]]$lpi ## used in identifiability testing by olid, later  
 
   pof <- ncol(G$X) ## counts the model matrix columns produced so far
@@ -1017,7 +1024,7 @@ gam.setup.list <- function(formula,pterms,
 
     flpi[[i]] <- formula[[i]]$lpi
     for (j in formula[[i]]$lpi) { ## loop through all l.p.s to which this term contributes
-      lpi[[j]] <- c(lpi[[j]],pof + 1:ncol(um$X)) ## add these cols to lpi[[j]]
+      lpi[[j]] <- c(lpi[[j]],pof + seq_len(ncol(um$X))) ## add these cols to lpi[[j]]
       ##lpi[[i]] <- pof + 1:ncol(um$X) ## old code
     }
     if (mv.response) G$y <- cbind(G$y,um$y)
@@ -2195,7 +2202,7 @@ nanei <- function(nb,k) {
 ## from which rows in k have been dropped.
 ## A problem is that if a whole prediction/omission fold is dropped then
 ## the corresponding omission/prediction fold must be dropped too. 
-  if (!length(k)) return()
+  if (!length(k)) return(nb)
   if (is.null(nb$a)||is.null(nb$ma)||is.null(nb$md)||is.null(nb$d)) stop("full nei list needed if data incomplete")
 
   ## first work on drop-folds...
@@ -2223,11 +2230,11 @@ nanei <- function(nb,k) {
 
   
   nb$ma <- if (length(mdi)) m[-mdi] else m ## omit zero length folds and/or correct lengths
-  nb$a <- nb$a[-kk] ## omit the elements of k
+  if (length(kk)) nb$a <- nb$a[-kk] ## omit the elements of k
   nb$a <- nb$a - findInterval(nb$a,sort(k)) ## and shift indices to account for omitted
 
   nb$md <- if (length(midi)) mi[-midi] else mi ## omit zero length folds and/or correct lengths
-  nb$d <- nb$d[-ii] ## omit the elements of i
+  if (length(ii)) nb$d <- nb$d[-ii] ## omit the elements of i
   nb$d <- nb$d - findInterval(nb$d,sort(k)) ## and shift indices to account for omitted
   nb 
 } ## nanei
@@ -2675,7 +2682,7 @@ am.fit <- function (G, #start = NULL, etastart = NULL,
     
     ## Extract a little more information from the fit....
 
-    mv <- magic.post.proc(G$X,mr,w=G$w^2)
+    mv <- magic.post.proc(G$X,mr,w=G$w)
     G$Vp<-mv$Vb;G$hat<-mv$hat;
     G$Ve <- mv$Ve # frequentist cov. matrix
     G$edf<-mv$edf
@@ -2856,7 +2863,7 @@ predict.gam <- function(object,newdata,type="link",se.fit=FALSE,terms=NULL,exclu
               rar <- range(resp,na.rm=TRUE)
               thresh <- rar[1]*1.01-rar[2]*.01
               resp[is.na(resp)] <- thresh
-              newdata[[yname]] <- thresh 
+              newdata[[yname]] <- resp 
             }
 	  }  
         } else { ## response not provided
@@ -3452,8 +3459,8 @@ concurvity <- function(b,full=TRUE) {
     lab[i] <- b$smooth[[i]]$label
   }
   if (min(start)>1) { ## append parametric terms
-    start <- c(1,start)
     stop <- c(min(start)-1,stop)
+    start <- c(1,start)
     lab <- c("para",lab)
     m <- m + 1
   }
@@ -3581,7 +3588,7 @@ psum.chisq <- function(q,lb,df=rep(1,length(lb)),nc=rep(0,length(lb)),sigz=0,
         p[i] <- if (lower.tail) oo$c else 1 - oo$c
       } else { 
         warning("failure of Davies method, falling back on Liu et al approximtion")
-        p[i] <- if (all(nc==0)) liu2(q[i],lb,h=df) else NA
+        p[i] <- if (all(nc==0)) liu2(q[i],lb,h=df,lower.tail=lower.tail) else NA
       }
     } else p[i] <- if (lower.tail) oo$c else 1 - oo$c
   } 
@@ -3622,7 +3629,7 @@ liu2 <- function(x, lambda, h = rep(1,length(lambda)),lower.tail=FALSE) {
   c3 <- sum(lh)
   
   xpos <- x > 0
-  res <- 1 + 0 * x
+  res <- as.numeric(!lower.tail) + 0 * x
   if (sum(xpos)==0 || c2 <= 0) return(res)
 
   s1 <- c3/c2^1.5
@@ -4890,7 +4897,7 @@ print.gam.vcomp <- function(x, ...) {
 gam.sandwich <- function(b,freq=FALSE) {
 ## computes sandwich estimator of variance
   B2 <- if (freq) 0 else b$Vp - b$Ve ## Bayes squared bias estimate
-  X <- model.matrix(b)
+  X <- predict(b,newdata=b$model,type="lpmatrix",newdata.guaranteed=TRUE)
   m <- nrow(X); m <- m/(m-sum(b$edf))
   if (inherits(b$family,"extended.family")) {
     if (inherits(b$family,"general.family")) {
@@ -4904,7 +4911,8 @@ gam.sandwich <- function(b,freq=FALSE) {
     }
   } else { ## exponential family
     mu <- b$fitted.values
-    w <- b$family$mu.eta(b$linear.predictors)*(b$y - mu)/(b$sig2*b$family$variance(mu))
+    w <- b$prior.weights*b$family$mu.eta(b$linear.predictors)*(b$y - mu)/
+         (b$sig2*b$family$variance(mu))
     Vs <- m*b$Vp%*%crossprod(w*X)%*%b$Vp + B2
   }
   Vs
@@ -5000,14 +5008,14 @@ magic.post.proc <- function(X,object,w=NULL)
 { ## V<-object$rV%*%t(object$rV)
   V <- tcrossprod(object$rV)
   if (!is.null(w)) 
-  { if (is.matrix(w)) WX <- X <- w%*%X else 
-    WX <- as.vector(w)*X # use recycling rule to form diag(w)%*%X cheaply 
+  { if (is.matrix(w)) WX <- X <- w%*%X else
+    WX <- X <- as.vector(w)*X # use recycling rule to form diag(w)%*%X cheaply 
     
   } else {WX <- X}
   ##if (nthreads <= 1) M <- WX%*%V else M <- pmmult(WX,V,tA=FALSE,tB=FALSE,nt=nthreads)
   M <- WX%*%V  ## O(np^2) part
   ##Ve <- (V%*%t(X))%*%M*object$scale # frequentist cov. matrix
-  XWX <- crossprod(object$R) #t(X)%*%WX
+  XWX <- if (ncol(object$R)==ncol(V)) crossprod(object$R) else crossprod(WX)
   F <- Ve <- V%*%XWX
   edf1 <- rowSums(t(Ve)*Ve) ## this is diag(FF), where F is edf matrix
   Ve <- Ve%*%V*object$scale ## frequentist cov matrix
@@ -5319,7 +5327,8 @@ magic <- function(y,X,sp,S,off,L=NULL,lsp0=NULL,rank=NULL,H=NULL,C=NULL,w=NULL,g
           lsp0=as.double(lsp0),score=as.double(gamma),scale=as.double(scale),info=as.integer(icontrol),as.integer(cS),
           as.double(control$rank.tol),rms.grad=as.double(control$tol),b=as.double(b),rV=double(q*q),
           as.double(extra.rss),as.integer(n.score),as.integer(nthreads))
-  res<-list(b=um$b,scale=um$scale,score=um$score,sp=um$sp,sp.full=as.numeric(exp(L%*%log(um$sp))))
+  full.sp <- if (icontrol[7]<0) um$sp else exp(L%*%log(um$sp)+lsp0)
+  res<-list(b=um$b,scale=um$scale,score=um$score,sp=um$sp,sp.full=as.numeric(full.sp))
   res$R <- matrix(um$X[1:q^2],q,q)
   res$rV<-matrix(um$rV[1:(um$info[1]*q)],q,um$info[1])
   gcv.info<-list(full.rank=full.rank,rank=um$info[1],fully.converged=as.logical(um$info[2]),

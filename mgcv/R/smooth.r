@@ -202,15 +202,18 @@ uniquecombs <- function(x,ordered=FALSE) {
       chloc <- Sys.getlocale("LC_CTYPE")
       Sys.setlocale("LC_CTYPE","C")
     }
-    ## txt <- paste("paste0(",paste("x[,",1:ncol(x),"]",sep="",collapse=","),")",sep="")
-    ## ... this can produce duplicate labels e.g. x[,1] = c(1,11), x[,2] = c(12,2)...
-    ## solution is to insert separator not present in representation of a number (any
-    ## factor codes are already converted to numeric by data.matrix call above.)
-    txt <- paste("paste0(",paste("x[,",1:ncol(x),"]",sep="",collapse=",\"*\","),")",sep="")
-    xt <- eval(parse(text=txt)) ## text representation of rows
+    ## Hexadecimal numeric labels retain all bits, unlike decimal coercion.
+    xt <- lapply(seq_len(ncol(x)),function(i) {
+      z <- x[,i]
+      if (is.complex(z)) paste(sprintf("%a",Re(z)+0),sprintf("%a",Im(z)+0),sep="i") else
+      if (is.numeric(z)) sprintf("%a",z+0) else as.character(z)
+    })
+    xt <- do.call(paste,c(xt,sep="*"))
+    ## Retain the previous ordering wherever decimal labels are distinct.
+    if (ordered) xt0 <- do.call(paste,c(lapply(seq_len(ncol(x)),function(i) x[,i]),sep="*"))
     dup <- duplicated(xt)       ## identify duplicates
     xtu <- xt[!dup]             ## unique text rows
-    x <- x[!dup,]               ## unique rows in original format
+    x <- x[!dup,,drop=FALSE]               ## unique rows in original format
     #ordered <- FALSE
     if (ordered) { ## return unique in same order regardless of entry order
       ## ordering of character based labels is locale dependent
@@ -218,11 +221,11 @@ uniquecombs <- function(x,ordered=FALSE) {
       ## R CMD check can give different answers. 
       coloc <- Sys.getlocale("LC_COLLATE")
       Sys.setlocale("LC_COLLATE","C")
-      ii <- order(xtu)
+      ii <- order(xt0[!dup],xtu)
       Sys.setlocale("LC_COLLATE",coloc)
       Sys.setlocale("LC_CTYPE",chloc)
       xtu <- xtu[ii]
-      x <- x[ii,]
+      x <- x[ii,,drop=FALSE]
     }
     ind <- match(xt,xtu)   ## index each row to the unique duplicate deleted set
 
@@ -321,10 +324,12 @@ cSplineDes <- function (x, knots, ord = 4,derivs=0,sparse=FALSE)
   ## copy end intervals to start, for wrapping purposes...
   knots <- c(k1-(knots[nk]-knots[(nk-ord+1):(nk-1)]),knots)
   ind <- x>xc ## index for x values where wrapping is needed
+  if (!length(derivs)||length(derivs)>length(x)) stop("invalid length of derivs")
+  derivs <- rep_len(derivs,length(x))
   X1 <- splines::splineDesign(knots,x,ord,outer.ok=TRUE,derivs=derivs,sparse=sparse)
   x[ind] <- x[ind] - max(knots) + k1
   if (sum(ind)) { ## wrapping part...
-    X2 <- splines::splineDesign(knots,x[ind],ord,outer.ok=TRUE,derivs=derivs,sparse=sparse)
+    X2 <- splines::splineDesign(knots,x[ind],ord,outer.ok=TRUE,derivs=derivs[ind],sparse=sparse)
     if (sparse) {
       ind <- which(ind)
       M <- sparseMatrix(i=ind,j=1:length(ind),x=1,dims=c(nrow(X1),length(ind)))
@@ -632,7 +637,7 @@ t2 <- function(..., k=NA,bs="cr",m=NA,d=NA,by=NA,xt=NULL,id=NULL,sp=NULL,full=FA
             id=id,sp=sp,full=full,ord=ord)
   if (!is.null(pc)) {
     if (!is.list(pc)||!is.list(pc[[1]])) { ## a list of lists specifies general constraint, otherwise... 
-      if (length(pc)<d) stop("supply a value for each variable for a point constraint")
+      if (length(pc)<dim) stop("supply a value for each variable for a point constraint")
       if (!is.list(pc)) pc <- as.list(pc)
       if (is.null(names(pc))) names(pc) <- unlist(lapply(vars,all.vars))
     }
@@ -723,16 +728,27 @@ tensor.prod.model.matrix <- function(X) {
 # X is a list of model matrices, from which a tensor product model matrix is to be produced.
 # e.g. ith row is basically X[[1]][i,]%x%X[[2]][i,]%x%X[[3]][i,], but this routine works 
 # column-wise, for efficiency, and does work in compiled code.
-  #if (inherits(X[[1]],"CsparseMatrix")) {
-  if (any(sapply(X,inherits,"Matrix"))) { ## sparse case
-    if (any(!sapply(X,inherits,"CsparseMatrix"))) X <- lapply(X,as,"CsparseMatrix")
+  if (!is.list(X)||!length(X)||
+      any(!vapply(X,function(x) is.matrix(x)||inherits(x,"Matrix"),logical(1))))
+    stop("X must be a non-empty list of matrices")
+  m <- length(X)
+  d <- vapply(X,ncol,integer(1))
+  nr <- vapply(X,nrow,integer(1))
+  n <- nr[1]
+  if (any(nr!=n)) stop("matrices must have the same number of rows")
+  nc <- prod(d)
+  if (nc>.Machine$integer.max) stop("tensor product has too many columns")
+  sparse <- any(vapply(X,inherits,logical(1),"Matrix"))
+  if (sparse) {
+    X <- lapply(X,function(x) as(as(as(x,"dMatrix"),"generalMatrix"),"CsparseMatrix"))
+  } else if (any(!vapply(X,function(x) is.numeric(x)||is.logical(x),logical(1)))||
+             any(vapply(X,is.complex,logical(1)))) stop("matrices must be real")
+  ## Neither native implementation handles an empty marginal basis.
+  if (!n||!nc) return(if (sparse)
+    Matrix::sparseMatrix(i=integer(0),j=integer(0),dims=c(n,nc)) else matrix(0,n,nc))
+  if (sparse) {
     T <- .Call(C_stmm,X)
   } else {
-    if (any(!sapply(X,inherits,"matrix")))
-       stop("matrices must be all class Matrix or class matrix")
-    m <- length(X)              ## number to row tensor product
-    d <- unlist(lapply(X,ncol)) ## dimensions of each X
-    n <- nrow(X[[1]])           ## rows in each X
     X <- as.numeric(unlist(X))  ## append X[[i]]s columnwise
     T <- numeric(n*prod(d))     ## storage for result
     .Call(C_mgcv_tmm,X,T,d,m,n) ## produce product
@@ -858,12 +874,15 @@ smooth.construct.tensor.smooth.spec <- function(object,data,knots) {
   # scale `nicely' - mostly to avoid problems with lme ...
   ## Have the marginals supplied square roots?
   D.exists <- all(sapply(object$margin,function(x) !is.null(x$D)&&is.list(x$D)&&(inherits(x$D[[1]],c("Matrix","matrix")))))
-  if (D.exists) Dm <- lapply(object$margin,function(x) x$D[[1]])
+  if (D.exists) {
+    Dm <- lapply(object$margin,function(x) x$D[[1]])
+    for (i in seq_along(Dm)) if (i<=length(XP)&&!is.null(XP[[i]]))
+      Dm[[i]] <- Dm[[i]] %*% XP[[i]]
+  }
   for (i in 1:m) {
     snorm <- norm(Sm[[i]]) ##eigen(Sm[[i]],symmetric=TRUE,only.values=TRUE)$values[1] ## NOTE: expensive - better to use norm?
     object$margin[[i]]$S[[1]] <- Sm[[i]] <- Sm[[i]]/snorm
     if (D.exists) {
-      if (!is.null(object$margin[[i]]$S.scale)) snorm <- snorm * object$margin[[i]]$S.scale
       object$margin[[i]]$D[[1]] <- Dm[[i]] <- Dm[[i]]/sqrt(snorm)
     }  
   }
@@ -871,7 +890,12 @@ smooth.construct.tensor.smooth.spec <- function(object,data,knots) {
   r <- max.rank*r/d # penalty ranks
   X <- tensor.prod.model.matrix(Xm)
   S <- tensor.prod.penalties(Sm)
-  if (D.exists) D <- tensor.prod.penalties(Dm)
+  if (D.exists) D <- lapply(seq_len(m),function(i) {
+    Di <- matrix(1,1,1)
+    for (j in seq_len(m))
+      Di <- Di %x% if (j==i) Dm[[j]] else diag(ncol(Dm[[j]]))
+    Di
+  })
   for (i in m:1) if (object$fx[i]) { 
       S[[i]] <- NULL # remove penalties for un-penalized margins
       if (D.exists) D[[i]] <- NULL
@@ -1778,8 +1802,8 @@ smooth.construct.cp.smooth.spec <- function(object,data,knots)
   object$S <- list(crossprod(D))  # get penalty
 
   ## other stuff...
-  object$rank <- np-1  # penalty rank
-  object$null.space.dim <- 1    # dimension of unpenalized space
+  object$rank <- if (p.ord==0) np else np-1
+  object$null.space.dim <- if (p.ord==0) 0 else 1
   object$knots <- k; object$m <- m      # store p-spline specific info.
   class(object)<-"cpspline.smooth"  # Give object a class
   object
@@ -1965,7 +1989,8 @@ smooth.construct.bs.smooth.spec <- function(object,data,knots) {
   ## is equal to m, which is only a conventional spline in the 
   ## cubic case...
   
-  object$knots <- k; 
+  deriv <- object$deriv
+  object$knots <- k;
   class(object) <- "Bspline.smooth"  # Give object a class
   k0 <- k[m[1]+1:nk] ## the interior knots
   object$D <- object$S <- list()
@@ -1983,7 +2008,7 @@ smooth.construct.bs.smooth.spec <- function(object,data,knots) {
     } 
     dat <- data.frame(k1);names(dat) <- object$term 
     D <- Predict.matrix.Bspline.smooth(object,dat) ## evaluate basis for mth derivative at the k1
-    object$deriv <- NULL ## reset or the smooth object will be set to evaluate derivs in prediction! 
+    object$deriv <- deriv
     if (pord==0) { ## integrand is just a step function...
       object$D[[i]] <- sqrt(h)*D
     } else { ## integrand is a piecewise polynomial...
@@ -2020,10 +2045,17 @@ smooth.construct.bs.smooth.spec <- function(object,data,knots) {
   }
   object$rank <- object$bs.dim-m2  # penalty rank 
   object$null.space.dim <- min(m2)    # dimension of unpenalized space
-  ## orthoronal basis for penalty null space...
+  ## Polynomial coefficient vectors are elementary symmetric functions
+  ## of the m[1] knots following each basis index.
   if (object$null.space.dim > 0) {
-    object$N <- if (object$null.space.dim==1) matrix(1,object$bs.dim,1) else
-             cbind(1/sqrt(object$bs.dim),poly(1:object$bs.dim,degree=object$null.space.dim-1))
+    ns <- object$null.space.dim
+    N <- matrix(0,object$bs.dim,ns);N[,1] <- 1
+    if (ns>1) {
+      ks <- (object$knots-mean(range(k0)))/diff(range(k0))
+      for (j in seq_len(m[1])) for (q in min(j,ns-1):1)
+        N[,q+1] <- N[,q+1] + ks[seq_len(object$bs.dim)+j]*N[,q]
+    }
+    object$N <- qr.Q(qr(N))
   }
   object
 } ### end of B-spline constructor
@@ -2577,7 +2609,10 @@ smooth.construct.ad.smooth.spec <- function(object,data,knots) {
         pspl$rank <- ncol(pspl$S[[1]]) - 3
       } else { ## adaptive 
         if (kp.tot==3) { ## planar adaptiveness
-          V <- cbind(rep(1,k.tot),Db[[4]],Db[[5]])
+          Vrr <- cbind(1,Db$rr.ri,Db$rr.ci)
+          Vcc <- cbind(1,Db$cc.ri,Db$cc.ci)
+          Vcr <- cbind(1,Db$cr.ri,Db$cr.ci)
+          ps2 <- NULL
         } else { ## spline adaptive penalty...
           ## first check sanity of basis dimension request
           ok <- TRUE
@@ -3985,7 +4020,7 @@ smooth.construct.bt.smooth.spec <- function(object,data,knots) {
     }
     if (tps) { ## thin plate spline penalty required
       mb <- floor(m)
-      md <- floor((m-mb)*10)
+      md <- round((m-mb)*10)
       if (md > mb-1) {
         md <- mb-1;warning("TPS penalty order reset")
       }
@@ -4377,7 +4412,7 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
 
   ## automatically discard penalties for fixed terms...
   if (!is.null(object$fixed)&&object$fixed) {
-    sm$S <- NULL
+    sm$S <- sm$D <- NULL
   }
 
   ## The following is intended to make scaling `nice' for better gamm performance.
@@ -4394,6 +4429,8 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
       for (i in 1:length(sm$S)) {
         maS <- norm(sm$S[[i]])/maXX  ## mean(abs(sm$S[[i]])) / maXX
         sm$S[[i]] <- sm$S[[i]] / maS
+        if (is.list(sm$D)&&length(sm$D)==length(sm$S))
+          sm$D[[i]] <- sm$D[[i]]/sqrt(maS)
         sm$S.scale[i] <- maS ## multiply S[[i]] by this to get original S[[i]]
       } 
   } 
@@ -4438,7 +4475,7 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
       if (!alwaysCon) {
         if (matrixArg) {
           L1 <- as.numeric(matrix(by,n,q)%*%rep(1,q))
-          if (sd(L1)>mean(L1)*.Machine$double.eps*1000) { 
+          if (sd(L1)>abs(mean(L1))*.Machine$double.eps*1000) { 
             ## sml[[1]]$C <- 
             sm$C <- matrix(0,0,1)
             ## if (!is.null(sm$Cp)) sml[[1]]$Cp <- sm$Cp <- NULL
@@ -4446,7 +4483,7 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
           } else sm$meanL1 <- mean(L1) 
           ## else sml[[1]]$meanL1 <- mean(L1) ## store mean of L1 for use when adding intercept variability
         } else { ## numeric `by' -- constraint only needed if constant
-          if (sd(by)>mean(by)*.Machine$double.eps*1000) { 
+          if (sd(by)>abs(mean(by))*.Machine$double.eps*1000) { 
             ## sml[[1]]$C <- 
             sm$C <- matrix(0,0,1)   
             ## if (!is.null(sm$Cp)) sml[[1]]$Cp <- sm$Cp <- NULL
@@ -4470,7 +4507,7 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
         sm$S[[l]]<-sm$S[[l]][-drop,-drop]
      }
      if (D.exists) for (l in 1:length(sm$S)) { # some smooths have > 1 penalty 
-        sm$D[[l]]<-sm$D[[l]][,-drop] ## S = D'D
+        sm$D[[l]]<-sm$D[[l]][,-drop,drop=FALSE] ## S = D'D
      }
      attr(sm,"qrc") <- qrc
      attr(sm,"nCons") <- 1
@@ -4609,6 +4646,12 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
               ZSZ <- ZSZ[-indi[(nz+1):nx],]   
               if (nz>0) ZSZ[,indi[1:nz]]<-t(qr.qty(qrc,as.matrix(t(ZSZ[,indi,drop=FALSE])))[(nc+1):nx,])
               sml[[i]]$S[[l]] <- ZSZ[,-indi[(nz+1):nx],drop=FALSE]  ## Z'SZ
+              if (D.exists) {
+                D <- as.matrix(sml[[i]]$D[[l]])
+                if (nz>0) D[,indi[seq_len(nz)]] <-
+                  t(qr.qty(qrc,t(D[,indi,drop=FALSE])))[,seq.int(nc+1,nx),drop=FALSE]
+                sml[[i]]$D[[l]] <- D[,-indi[(nz+1):nx],drop=FALSE]
+              }
 
               ## ZSZ<-qr.qty(qrc,sm$S[[l]])[(j+1):k,]
               ## sml[[i]]$S[[l]]<-t(qr.qty(qrc,t(ZSZ))[(j+1):k,]) ## Z'SZ
@@ -4633,6 +4676,8 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
               for (l in 1:length(sm$S)) { # some smooths have > 1 penalty 
                 ZSZ<-qr.qty(qrc,as.matrix(sm$S[[l]]))[(j+1):k,]
                 sml[[i]]$S[[l]]<-t(qr.qty(qrc,t(ZSZ))[(j+1):k,]) ## Z'SZ
+                if (D.exists) sml[[i]]$D[[l]] <-
+                  t(qr.qty(qrc,t(as.matrix(sm$D[[l]]))))[,seq.int(j+1,k),drop=FALSE]
               }
               sml[[i]]$X <- t(qr.qty(qrc,t(as.matrix(sml[[i]]$X)))[(j+1):k,]) ## form XZ
             }  
@@ -4661,6 +4706,7 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
         if (length(sm$S)>0)
         for (l in 1:length(sm$S)) { # some smooths have > 1 penalty 
           sml[[i]]$S[[l]] <- XZKr(XZKr(sml[[i]]$S[[l]],m),m)
+          if (D.exists) sml[[i]]$D[[l]] <- t(XZKr(sml[[i]]$D[[l]],m))
         }
 	p <- ncol(sml[[i]]$X) 
         sml[[i]]$X <- t(XZKr(sml[[i]]$X,m))
@@ -4679,7 +4725,7 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
             sml[[i]]$S[[l]] <- sml[[i]]$S[[l]][-sm$C,-sm$C]
           }
 	  if (D.exists) for (l in 1:length(sm$S)) { # some smooths have > 1 penalty 
-            sml[[i]]$D[[l]] <- sml[[i]]$D[[l]][,-sm$C] ## S = D'D
+            sml[[i]]$D[[l]] <- sml[[i]]$D[[l]][,-sm$C,drop=FALSE] ## S = D'D
           }
           sml[[i]]$X <- sml[[i]]$X[,-sm$C]
           attr(sml[[i]],"qrc") <- sm$C
@@ -4739,10 +4785,12 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
       sml[[1]]$X <- np$X;sml[[1]]$S[[1]] <- diag(p)
       diag(sml[[1]]$S[[1]]) <- c(np$D,rep(0,p-np$rank))
       sml[[1]]$diagRP <- np$P
+      if (D.exists) sml[[1]]$D[[1]] <- sml[[1]]$D[[1]] %*% np$P
       if (length(sml)>1) for (i in 2:length(sml)) {
         sml[[i]]$X <- sml[[i]]$X%*%np$P ## reparameterized model matrix
         sml[[i]]$S <- sml[[1]]$S ## diagonalized penalty (unpenalized last)
         sml[[i]]$diagRP <- np$P  ## re-parameterization matrix for use in PredictMat
+        if (D.exists) sml[[i]]$D <- sml[[1]]$D
       }
     } ## end of if, otherwise was already diagonal, and there is nothing to do
   }
@@ -4762,7 +4810,7 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
         need.full <- FALSE ## matrix is already a suitable diagonal
         if (p>rank) for (i in 1:length(sml)) {
           sml[[i]]$S[[2]] <- diag(c(rep(0,rank),rep(1,p-rank)))
-	  if (!is.null(sml[[i]]$D)) sml[[i]]$D[[2]] <- sml[[i]]$S[[2]]
+	  if (D.exists) sml[[i]]$D[[2]] <- sml[[i]]$S[[2]]
           sml[[i]]$rank[2] <- p-rank
           sml[[i]]$S.scale[2] <- 1 
           sml[[i]]$null.space.dim <- 0
@@ -4781,7 +4829,7 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
         M <- length(sm$S)
         for (i in 1:length(sml)) {
           sml[[i]]$S[[M+1]] <- Sf
-	  if (!is.null(sml[[i]]$D)) sml[[i]]$D[[M+1]] <- U
+	  if (D.exists) sml[[i]]$D[[M+1]] <- t(U)
           sml[[i]]$rank[M+1] <- sum(ind)
           sml[[i]]$S.scale[M+1] <- 1
           sml[[i]]$null.space.dim <- 0
@@ -4800,29 +4848,44 @@ smoothCon <- function(object,data,knots=NULL,absorb.cons=FALSE,scale.penalty=TRU
     }
   }
   if (check.rank) {
-    XX <- crossprod(sml[[1]]$X); XX <- XX/norm(XX); m <- length(sml[[1]]$S)
-    St <- sml[[1]]$S[[1]]/norm(sml[[1]]$S[[1]])
-    if (m>1) for (i in 2:m) St <- St + sml[[1]]$S[[i]]/norm(sml[[1]]$S[[i]])
+    XX <- crossprod(sml[[1]]$X); m <- length(sml[[1]]$S)
+    nx <- norm(XX)
+    if (nx>0) XX <- XX/nx
+    St <- XX*0
+    for (i in seq_len(m)) {
+      ns <- norm(sml[[1]]$S[[i]])
+      if (ns>0) St <- St + sml[[1]]$S[[i]]/ns
+    }
     suppressWarnings(R <- chol(XX+St,pivot=TRUE))
     r <- attr(R,"rank");p <- ncol(XX)
     if (r<p) {
-      idrop <- (r+1):p ## index redundant/unidentifiable coefficients
+      idrop <- attr(R,"pivot")[(r+1):p] ## original coefficient indices
       sml[[1]]$X <- sml[[1]]$X[,-idrop,drop=FALSE]
-      for (i in 1:m) {
+      for (i in seq_len(m)) {
         sml[[1]]$S[[i]] <- sml[[1]]$S[[i]][-idrop,-idrop,drop=FALSE]
-        suppressWarnings(R <- chol(sml[[1]]$S[[i]],pivot=TRUE))
-        sml[[1]]$rank[i] <- attr(R,"rank")
+        if (D.exists) sml[[1]]$D[[i]] <- sml[[1]]$D[[i]][,-idrop,drop=FALSE]
+        if (ncol(sml[[1]]$S[[i]])) {
+          suppressWarnings(R <- chol(sml[[1]]$S[[i]],pivot=TRUE))
+          sml[[1]]$rank[i] <- attr(R,"rank")
+        } else sml[[1]]$rank[i] <- 0
       }
-      if (!is.null(sml[[1]]$Sp)) for (i in 1:m) sml[[1]]$Sp[[i]] <- sml[[1]]$Sp[[i]][-idrop,-idrop,drop=FALSE]
+      if (!is.null(sml[[1]]$Sp)) for (i in seq_len(m)) sml[[1]]$Sp[[i]] <- sml[[1]]$Sp[[i]][-idrop,-idrop,drop=FALSE]
       if (!is.null(sml[[1]]$Xp)) sml[[1]]$Xp <- sml[[1]]$Xp[,-idrop,drop=FALSE]
-      suppressWarnings(R <- chol(St[-idrop,-idrop,drop=FALSE],pivot=TRUE))
-      sml[[1]]$null.space.dim <- ncol(R) - attr(R,"rank")
-      sml[[1]]$df <- ncol(R)
+      p <- ncol(sml[[1]]$X)
+      if (p) {
+        suppressWarnings(R <- chol(St[-idrop,-idrop,drop=FALSE],pivot=TRUE))
+        sml[[1]]$null.space.dim <- p - attr(R,"rank")
+      } else sml[[1]]$null.space.dim <- 0
+      sml[[1]]$df <- p
       if (!is.null(sml[[1]]$C)&&is.matrix(sml[[1]]$C)) sml[[1]]$C <- sml[[1]]$C[,-idrop,drop=FALSE]
       if (!is.null(sml[[1]]$Ain)) sml[[1]]$Ain <- sml[[1]]$Ain[,-idrop,drop=FALSE]
       attr(sml[[1]],"del.index") <- idrop
     }  
   }
+  for (i in seq_along(sml)) if (!is.null(sml[[i]]$N) &&
+      ((absorb.cons && attr(sml[[i]],"nCons")>0) ||
+       !is.null(sml[[i]]$diagRP) || !is.null(attr(sml[[i]],"del.index")) ||
+       sml[[i]]$null.space.dim==0)) sml[[i]]$N <- NULL
   sml
 } ## end of smoothCon
 

@@ -58,7 +58,8 @@ void mvn_ll(double *y,double *X,double *XX,double *beta,int *n,int *lpi, /* note
   mu  = (double *)CALLOC((size_t)*n,sizeof(double));
   for (l=0;l<*m;l++) { /* loop through components */
     if (l==0) { Xl = X;pl = lpi[0];bl=beta;} /* Xl is lth model matrix with pl columns, coef vec bl */ 
-    else { Xl = X + *n * lpi[l-1];pl = lpi[l]-lpi[l-1];bl = beta + lpi[l-1];}   
+    else { Xl = X + (ptrdiff_t)*n * lpi[l-1];pl = lpi[l]-lpi[l-1];bl = beta + lpi[l-1];}   
+    if (pl==0) continue; /* This component has zero mean; leave its response unchanged. */
     F77_CALL(dgemv)(&not_trans,n,&pl,&oned,Xl,n, bl, &one,&zerod, mu, &one FCONE); /* BLAS call for mu = Xl bl */
     /* now subtract mu from relevant component of y */
     for (p=mu,p1= mu + *n,p2=y+l;p<p1;p++,p2 += *m) *p2 -= *p;
@@ -70,8 +71,8 @@ void mvn_ll(double *y,double *X,double *XX,double *beta,int *n,int *lpi, /* note
   Rymu =  (double *)CALLOC((size_t)*n * *m,sizeof(double));
   bt=0;ct=0;mgcv_pmmult(Rymu,R,y,&bt,&ct,m,n,m,nt);  
   /* compute the log likelihood */
-  for (*ll=0.0,p=Rymu,p1=p + *n * *m;p<p1;p++) *ll += *p * *p;
-  *ll = - *ll/2 + ldetR * *n;  
+  for (*ll=0.0,p=Rymu,p1=p + (ptrdiff_t)*n * *m;p<p1;p++) *ll += *p * *p;
+  *ll = - *ll/2 + ldetR * *n - 0.5 * *n * *m * log(2.0*acos(-1.0));  
   
   /* now the grad vector */
   
@@ -79,7 +80,7 @@ void mvn_ll(double *y,double *X,double *XX,double *beta,int *n,int *lpi, /* note
   /* first the derivatives w.r.t. the coeffs of the linear predictors */
   for (l=0;l<*m;l++) { /* work through dimensions */
     if (l==0) { Xl = X;pl = lpi[0];} /* Xl is lth model matrix with pl columns */ 
-    else { Xl = X + *n * lpi[l-1];pl = lpi[l]-lpi[l-1];} 
+    else { Xl = X + (ptrdiff_t)*n * lpi[l-1];pl = lpi[l]-lpi[l-1];} 
     for (i=0;i<pl;i++) { /* work through coefs for this dimension */
       *p = 0.0; /* clear lb */
       for (j=0;j<*n;j++) {
@@ -112,7 +113,7 @@ void mvn_ll(double *y,double *X,double *XX,double *beta,int *n,int *lpi, /* note
   /* create index vector of dimension to which each coef relates ...*/ 
   din =  (int *)CALLOC((size_t)ncoef,sizeof(int));
   for (k=0,i=0;i<ncoef;i++) { 
-    if (i==lpi[k]) k++; 
+    while (k<*m-1 && i>=lpi[k]) k++; /* Skip empty predictor blocks. */ 
     din[i] = k;
   } 
   /* first the mean coef blocks */
@@ -256,7 +257,7 @@ void mvn_ll(double *y,double *X,double *XX,double *beta,int *n,int *lpi, /* note
 	dH[k + ncoef + (j+ncoef) * nb] = dH[j+ncoef + (k+ncoef) * nb] = xx;
       }
 
-      dH += nb * nb; /* move on to next Hessian */
+      dH += (ptrdiff_t)nb * nb; /* move on to next Hessian */
     } /* smoothing parameter loop */ 
     FREE(yX);FREE(yRX);FREE(yty);
   } /* if (*deriv) */

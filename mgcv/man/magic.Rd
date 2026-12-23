@@ -172,7 +172,7 @@ The method is coded in \code{C} with matrix factorizations performed using LINPA
 \item{sp}{an array of the estimated smoothing parameters.}
 
 \item{sp.full}{an array of the smoothing parameters that actually multiply the elements of
-\code{S} (same as \code{sp} if \code{L} was \code{NULL}). This is \code{exp(L\%*\%log(sp))}.}
+\code{S} (same as \code{sp} if \code{L} was \code{NULL}). This is \code{exp(L\%*\%log(sp)+lsp0)}.}
 
 \item{rV}{a factored form of the parameter covariance matrix. The (Bayesian)  covariance
 matrix of the parameters \code{b} is given by \code{rV\%*\%t(rV)*scale}. }

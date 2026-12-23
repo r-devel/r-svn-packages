@@ -123,6 +123,11 @@ void minres(double *R, double *u,double *b, double *x, int *p,int *m,double *wor
   F77_CALL(dgemv)(&ntrans,p,m,&xx,u1,p,dum,&one,&zz,v1,&one FCONE); /* v1 = u1u1'x */
   for (beta1=0.0,i=0;i<*p;i++) { xx=v1[i]; beta1 += xx*xx;}
   epsilon = eta = beta1 = sqrt(beta1); /* beta1 = \\v1\\ */
+  if (beta1==0.0) { /* The preconditioned initial guess already solves the system. */
+    F77_CALL(dtrsv)(&uplo,&ntrans,&diag,p,R,p,x,&one FCONE FCONE FCONE);
+    *m=0;
+    return;
+  }
   gamma0 = gamma1 = 1.0;sig0 = sig1 = 0.0;
   for (i=0;i < *p ;i++) v[i] = w1[i] = w[i] = 0.0;
   for (j=0;j<200;j++) {

@@ -306,7 +306,7 @@ void davies(double *lb,double *nc,int *n,int *r,double *sigma,double *c,int *lim
       if (fail) break;
       acc1 = acc1 * 0.67;
       if (ntm > *lim) {
-	FREE(th);*c = -1.0;trace[6] = counter(1);
+	FREE(th);*c = -1.0;*ifault=1;trace[6] = counter(1);
 	return;
       }	  
       /* auxiliary integration */

@@ -23,12 +23,12 @@ d.mvt(x,mu,V,df,R=NULL)
 
 \item{df}{The degrees of freedom for a t distribution.}
 
-\item{x}{A vector or matrix to evaluate the log density of.}
+\item{x}{A vector of length \code{p=ncol(V)}, or a matrix with \code{p} columns and one observation per row, to evaluate the log density of. If \code{mu} is a matrix it must have the same dimensions as \code{x}.}
 
 \item{R}{An optional Cholesky factor of V (not pivoted).}
 }
 
-\value{ An \code{n} row matrix, with each row being a draw from a multivariate normal or t density with covariance matrix \code{V} and mean vector \code{mu}. Alternatively each row may have a different mean vector if \code{mu} is a vector.
+\value{ An \code{n} row matrix, with each row being a draw from a multivariate normal or t density with covariance matrix \code{V} and mean vector \code{mu}. Alternatively each row may have a different mean vector if \code{mu} is a matrix.
 
 For density functions, a vector of log densities.
 

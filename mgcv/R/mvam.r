@@ -12,11 +12,11 @@ lpi.expand <- function(X,trailing=TRUE) {
   ip <- unlist(lpi)
   if (trailing&&max(ip)<ncol(X)) { ## include any unindexed trailing blocks
     ii <- (max(ip)+1):ncol(X)
-    X <- cbind(X[,ip],X[,ii])
-  } else X <- X[,ip]
+    X <- cbind(X[,ip,drop=FALSE],X[,ii,drop=FALSE])
+  } else X <- X[,ip,drop=FALSE]
   k <- 0
   for (i in 1:length(lpi)) {
-    lpi[[i]] <- 1:length(lpi[[i]]) + k
+    lpi[[i]] <- seq_along(lpi[[i]]) + k
     k <- k + length(lpi[[i]])
   } 
   attr(X,"lpi") <- lpi
@@ -34,8 +34,8 @@ lpi.contract <- function(x,lpi,type="rc",trailing=TRUE) {
     ## get the length, nt, of any unindexed trailing block
     nt <- 0
     if (is.matrix(x)) { 
-      if (type=="r"&&nrow(x)>lip) nt <- nrow(x)-lip else
-      if (ncol(x)>lip) nt <- ncol(x) - lip
+      nx <- if (type=="r") nrow(x) else ncol(x)
+      nt <- max(0,nx-lip)
     } else if (length(x)>lip) nt <- length(x) - lip
     if (nt>0) { ## there is a trailing block - index it in lpi
       lpi[[length(lpi)+1]] <- 1:nt + max(ip)
@@ -48,7 +48,7 @@ lpi.contract <- function(x,lpi,type="rc",trailing=TRUE) {
       k <- 0
       z <- matrix(0,nrow(x),p)
       for (i in 1:length(lpi)) { 
-        ii <- 1:length(lpi[[i]]) + k
+        ii <- seq_along(lpi[[i]]) + k
         k <- k + length(ii) 
         z[,lpi[[i]]] <- z[,lpi[[i]]] + x[,ii]
       } 
@@ -58,7 +58,7 @@ lpi.contract <- function(x,lpi,type="rc",trailing=TRUE) {
       z <- matrix(0,p,ncol(x))
       k <- 0
       for (i in 1:length(lpi)) { 
-        ii <- 1:length(lpi[[i]]) + k
+        ii <- seq_along(lpi[[i]]) + k
         k <- k + length(ii) 
         z[lpi[[i]],] <- z[lpi[[i]],] + x[ii,]
       }
@@ -66,7 +66,7 @@ lpi.contract <- function(x,lpi,type="rc",trailing=TRUE) {
   } else { ## vector
     z <- rep(0,p);k <- 0
     for (i in 1:length(lpi)) {
-      ii <- 1:length(lpi[[i]]) + k
+      ii <- seq_along(lpi[[i]]) + k
       k <- k + length(ii) 
       z[lpi[[i]]] <- z[lpi[[i]]] + x[ii]
     }
@@ -116,9 +116,10 @@ mvn <- function(d=2) {
       for (k in 1:ydim) {
         sin <- G$off %in% lpi[[k]]
         #Sk <- G$S[sin]
-        um <- magic(G$y[,k],G$X[,lpi[[k]]],rep(-1,sum(sin)),G$S[sin],
-                    match(G$off[sin],lpi[[k]])) # , ## turn G$off global indices into indices for this predictor
-                    #nt=control$nthreads)
+        um <- if (length(lpi[[k]])) {
+          magic(G$y[,k],G$X[,lpi[[k]],drop=FALSE],rep(-1,sum(sin)),G$S[sin],
+                match(G$off[sin],lpi[[k]]))
+        } else list(b=numeric(0),scale=mean(G$y[,k]^2))
         G$family$ibeta[lpi[[k]]] <- um$b
         G$family$ibeta[nbeta+1] <- -.5*log(um$scale) ## initial log root precision
         nbeta <- nbeta + ydim - k + 1
@@ -187,14 +188,14 @@ mvn <- function(d=2) {
       lpi <- attr(X,"lpi") ## lpi[[k]] is index of model matrix columns for dim k 
       overlap <- attr(lpi,"overlap") ## do dimensions share terms?
       drop <- attr(X,"drop") 
-      if (!is.null(drop)) { ## the optimizer has dropped some parameters
+      if (length(drop)) { ## the optimizer has dropped some parameters
         ## it will have adjusted lpi automatically, but XX is mvn specific
-        attr(X,"XX") <- attr(X,"XX")[-drop,-drop]
+        attr(X,"XX") <- attr(X,"XX")[-drop,-drop,drop=FALSE]
       }
       m <- length(lpi)  ## number of dimensions of MVN
       if (overlap) { ## linear predictors share terms - expand to redundant representation 
         ip <- unlist(lpi)
-        XX <- attr(X,"XX")[ip,ip]
+        XX <- attr(X,"XX")[ip,ip,drop=FALSE]
         X <- lpi.expand(X)
         attr(X,"XX") <- XX;rm(XX)
         lpi0 <- lpi ## need to save this for contraction of results
@@ -204,11 +205,10 @@ mvn <- function(d=2) {
         if (length(ind)!=m*(m+1)/2) stop("mvn dimension error")
         coef <- c(coef[ip],coef[ind])
         ## do same for derivatives of coef wrt log smoothing params...
-        if (!is.null(d1b)) d1b <- rbind(d1b[ip,],d1b[ind,]) 
+        if (deriv>=2&&!is.null(d1b))
+          d1b <- rbind(d1b[ip,,drop=FALSE],d1b[ind,,drop=FALSE]) 
       } else ind <- NULL
-      lpstart <- integer(m)
-      for (i in 1:(m-1)) lpstart[i] <- lpi[[i+1]][1]
-      lpstart[m] <- lpi[[m]][length(lpi[[m]])]+1 
+      lpend <- as.integer(cumsum(lengths(lpi))) ## exclusive column-block ends 
       nb <- length(coef)  ## total number of parameters
       if (deriv<2) {
         nsp = 0L;d1b <- dH <- 0.0
@@ -219,7 +219,7 @@ mvn <- function(d=2) {
       ll <- 0.0;lb <- numeric(nb);lbb <- numeric(nb^2)
       storage.mode(y) <- "double"
       
-      .Call("mvnll",t(y),X,attr(X,"XX"),coef,as.integer(lpstart-1),ll,lb,lbb,d1b,dH,as.integer(nsp>0),nsp,1L,PACKAGE="mgcv")
+      .Call("mvnll",t(y),X,attr(X,"XX"),coef,lpend,ll,lb,lbb,d1b,dH,as.integer(nsp>0),nsp,1L,PACKAGE="mgcv")
 
       dH1 <- dH;lbb <- matrix(lbb,nb,nb)
       if (overlap) { ## need to apply lpi contraction

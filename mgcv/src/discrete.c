@@ -1031,12 +1031,12 @@ void diagXVXt(double *diag,double *V,double *X,int *k1,int *k2,int *ks,int *m,in
     if (j == *nthreads - 1) bsj = bsf; else bsj = bs;
     for (i=0;i<bsj;i++) { /* work through this block's columns */
       kk = j * bs + i; /* column being worked on */
-      ei[j * *pv + kk] = 1;if (i>0) ei[j * *pv + kk - 1] = 0;
+      ei[j * *cv + kk] = 1;if (i>0) ei[j * *cv + kk - 1] = 0;
       /* Note thread safety of XBd means this must be only memory allocator in this section*/
       Xbd(xv + j * *n,V + kk * *pv,X,k1,ks,m,p,n,nx,ts,dt,nt,v,qc,&one,cs,ncs,
 	  iwork+j*space[0],pwork+j*space[1],dwork+j*space[2]); /* XV[:,kk] */
       /* Get X[:,kk] - inefficient when k1==k2, but deals with constraint*/
-      Xbd(xi + j * *n,ei + j * *pv,X,k2,ks,m,p,n,nx,ts,dt,nt,v,qc,&one,rs,nrs,
+      Xbd(xi + j * *n,ei + j * *cv,X,k2,ks,m,p,n,nx,ts,dt,nt,v,qc,&one,rs,nrs,
 	  iwork+j*space[0],pwork+j*space[1],dwork+j*space[2]); 
       p0 = xi + j * *n;p1=xv + j * *n;p2 = dc + j * *n;p3 = p2 + *n;
       for (;p2<p3;p0++,p1++,p2++) *p2 += *p0 * *p1; /* element-wise product of XV[:,kk] X[:,kk] */
@@ -1161,6 +1161,10 @@ void diagXLLtXt(double *diag,double *L,double *X,int *k,int *ks,int *m,int *p, p
   double *xl,*dc,*p0,*p1,*p2,*p3,*dwork;
   ptrdiff_t bsj,bs,bsf,i,j,kk,nu,*pwork,space[3];
   int one=1,*ku,*i1p,*i2p,*cs,ncs=-1,*iu,*ip,*iir,*iic,*ii,ck=0,*iwork;
+  if (*cl == 0) { /* a zero-rank factor gives an identically zero product */
+    for (i=0;i<*nrc;i++) diag[i] = 0.0;
+    return;
+  }
   /* first find the unique rows that need to be extracted - need to find unique
      entries iu in ri,ci and the index of ri and ci in iu...
   */
@@ -1295,6 +1299,10 @@ void diagXLUtXt(double *diag,double *L,double *U,double *X,int *k,int *ks,int *m
   double *xl,*xu,*dc,*p0,*p1,*p2,*p3,*dwork;
   ptrdiff_t bsj,bs,bsf,i,j,kk,nu,*pwork,space[3];
   int one=1,*ku,*i1p,*i2p,*cs,ncs=-1,*iu,*ip,*iir,*iic,*ii,ck=0,*iwork;
+  if (*cl == 0) { /* a zero-rank factor gives an identically zero product */
+    for (i=0;i<*nrc;i++) diag[i] = 0.0;
+    return;
+  }
   /* first find the unique rows that need to be extracted - need to find unique
      entries iu in ri,ci and the index of ri and ci in iu...
   */
@@ -1375,10 +1383,10 @@ SEXP CXWyd(SEXP XWyr, SEXP yr, SEXP Xr, SEXP wr, SEXP kr, SEXP ksr, SEXP mr, SEX
   ncs and nrs are length of cs/rs.
 */
   double *XWy,*X,*v,*w,*ar_weights,*y,*dwork,*Wy,*rw,*p0,*p1,*p2,*work;
-  int *k,*ks,*m,*p,*ts,*dt,*qc,*cs,nx,nt,ncs,*ar_stop,*ar_row,*cy,*alt,*iwork,*nthreads,nXWy,zero=0,one=1,pk,i,j;
+  int *k,*ks,*m,*p,*ts,*dt,*qc,*cs,nx,nt,ncs,*ar_stop,*ar_row,*cy,*alt,*iwork,*nthreads,nXWy,zero=0,one=1,pk,i,j,ni;
   ptrdiff_t n,space[4],*pwork;
   alt = INTEGER(alti);
-  n = (ptrdiff_t) nrows(kr); XWy = REAL(XWyr);pk = ncols(kr);
+  ni = nrows(kr); n = (ptrdiff_t) ni; XWy = REAL(XWyr);pk = ncols(kr);
   X = REAL(Xr);w = REAL(wr);y = REAL(yr);
   k = INTEGER(kr); ks = INTEGER(ksr);
   m = INTEGER(mr); nx = length(mr);
@@ -1399,8 +1407,8 @@ SEXP CXWyd(SEXP XWyr, SEXP yr, SEXP Xr, SEXP wr, SEXP kr, SEXP ksr, SEXP mr, SEX
     work = (double *) CALLOC((size_t) n * *cy,sizeof(double));
     rw = dwork; for (i=0;i<n;i++) rw[i] = sqrt(w[i]);
     for (p0=Wy,j=0;j<*cy;j++) for (p1=rw,p2=rw + n;p1<p2;p0++,y++,p1++) *p0 = *y * *p1; /* apply root W to y */
-    rwMatrix(ar_stop,ar_row,ar_weights,Wy,(int *) &n,cy,&zero,work);
-    rwMatrix(ar_stop,ar_row,ar_weights,Wy,(int *) &n,cy,&one,work); /* transpose of transform applied */
+    rwMatrix(ar_stop,ar_row,ar_weights,Wy,&ni,cy,&zero,work);
+    rwMatrix(ar_stop,ar_row,ar_weights,Wy,&ni,cy,&one,work); /* transpose of transform applied */
     for (p0=Wy,j=0;j<*cy;j++) for (p1=rw,p2=rw + n;p1<p2;p0++,p1++) *p0 *= *p1; /* apply root W to Wy */
     FREE(work);
   } else for (p0=Wy,j=0;j<*cy;j++) for (p1=w,p2=w + n;p1<p2;p0++,y++,p1++) *p0 = *y * *p1; /* apply W to y */
@@ -1583,10 +1591,11 @@ void XWXd(double *XWX,double *X,double *w,int *k,int *ks, int *m,int *p, ptrdiff
    AR models are handled via the 3 ar_* arrays. ar_stop[0] < 0 signals no AR. 
   
 */  
-  int r,c,i,j,q,*pt,*pd,a,b,*tps,ptot,maxp=0,maxm=0,pa,pb,kk,dk,*start,one=1,zero=0,add; 
+  int r,c,i,j,q,*pt,*pd,a,b,*tps,ptot,maxp=0,maxm=0,pa,pb,kk,dk,*start,one=1,zero=0,add,ni; 
   ptrdiff_t *off,*voff;
   double *p0,*p1,*p2, *Xi, *Xj, *temp,*tempn,*xwx,*xwx0,
     *XiB,*XjB,*tempB,*tempnB,*x0,*x1,x;
+  ni = (int) *n; /* row counts are limited to int by the R index matrix */
   #ifndef OPENMP_ON
   *nthreads = 1;
   #endif
@@ -1671,8 +1680,8 @@ void XWXd(double *XWX,double *X,double *w,int *k,int *ks, int *m,int *p, ptrdiff
           /* apply W to Xi - for AR models this is sqrt(W) */
           for (p0=w,p1=w + *n,p2=Xi;p0<p1;p0++,p2++) *p2 *= *p0; 
           if (*ar_stop>=0) { /* AR components present (weights are sqrt, therefore) */
-            rwMatrix(ar_stop,ar_row,ar_weights,Xi,(int *) n,&one,&zero,tempn);
-            rwMatrix(ar_stop,ar_row,ar_weights,Xi,(int *) n,&one,&one,tempn); /* transpose of transform applied */
+            rwMatrix(ar_stop,ar_row,ar_weights,Xi,&ni,&one,&zero,tempn);
+            rwMatrix(ar_stop,ar_row,ar_weights,Xi,&ni,&one,&one,tempn); /* transpose of transform applied */
             for (p0=w,p1=w + *n,p2=Xi;p0<p1;p0++,p2++) *p2 *= *p0; /* sqrt weights again */
           }
           /* now form Xa'WXb[:,i]... */ 
@@ -1860,7 +1869,7 @@ void XVXijs(double *XWX,int i,int j,int r,int c, double *X,int *k, int *ks, int 
       for (ii=0;ii<pim;ii++) { /* row of XWX */
         Xi = X + off[im] + mim * ii;
         if (i==j) jj=ii; else jj=0;
-	for (jj=ii;jj<pjm;jj++) { /* cols of XWX symmetric case */
+	for (;jj<pjm;jj++) { /* all columns for off-diagonal term blocks */
   	  Xj = X + off[jm] + mjm * jj;  
 	  x=0.0;Kik=Ki;
 	  for (kp=0,ep=e,ep1=e+n,map=ma;ep<ep1;ep++,map++,Kik++) for (;kp <= *map;kp++) {

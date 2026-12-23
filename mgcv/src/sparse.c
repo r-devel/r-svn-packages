@@ -1358,10 +1358,12 @@ void sXbsdwork(double *Xb,double *a,spMat beta0,int bp,spMat *Xs,double **v,int 
          putting them in correct place using the reverse index of Xs[ts[b]] */
       for (s=0;s<Xj->nk;s++) { // summation over multiple indices
         ri = Xj->r + s * n;
-	for (q=0;q<C.p[1];q++)
-	  for (j=Xj->off[q+s*Xj->m];j<Xj->off[q+1+s*Xj->m];j++)
+	for (q=0;q<C.p[1];q++) {
+	  ii = C.i[q] + s * (Xj->m + 1);
+	  for (j=Xj->off[ii];j<Xj->off[ii+1];j++)
 	    if (unit_a) Xb[ri[j]] += C.x[q]; else
 	      Xb[ri[j]] += a[ri[j]] * C.x[q];
+	}
       }		
     } else { // tensor product
       for (j=0;j<dt[b];j++) p[j]=Xs[ts[b]+j].c;

@@ -8,8 +8,15 @@ tri2nei <- function(T) {
 ## one triangle in d dimensions. T has d+1 columns. This routine 
 ## finds the neighbours of each point in that triangulation.
 ## indices start at 1.  
+  if (!is.matrix(T) || !is.numeric(T) || nrow(T)<1L || ncol(T)<2L ||
+      any(!is.finite(T)) || any(T<1 | T!=floor(T)) ||
+      max(T)>.Machine$integer.max) stop("invalid triangulation")
+  d <- ncol(T)-1L
+  if (d*length(T)>.Machine$integer.max) stop("triangulation is too large")
   n <- max(T)
-  oo <- .C(C_tri2nei,T=as.integer(cbind(T-1,T*0)),as.integer(nrow(T)),
+  ## A simplex can contribute d neighbours for each of its d+1 vertices.
+  tt <- as.integer(c(T-1,integer((d-1)*length(T))))
+  oo <- .C(C_tri2nei,T=tt,as.integer(nrow(T)),
            as.integer(n),as.integer(ncol(T)-1),off=as.integer(rep(0,n)));
   ## ni[1:off[1]] gives neighbours of point 1. 
   ## ni[(off[i-1]+1):off[i]] give neighbours of point i>1
@@ -53,6 +60,14 @@ setup.spline <- function(x,w=rep(1,length(x)),lambda=1,tol=1e-9) {
 ## spline object has to record duplication information, as well as 
 ## rotations defining spline.  
    n <- length(x)
+   if (!is.numeric(x) || !n || any(!is.finite(x)))
+     stop("x must be a non-empty finite numeric vector")
+   if (!is.numeric(w) || length(w)!=n || any(!is.finite(w)) || any(w<=0))
+     stop("w must contain one finite positive weight per observation")
+   if (!is.numeric(lambda) || length(lambda)!=1L ||
+       !is.finite(lambda) || lambda<0) stop("lambda must be finite and non-negative")
+   if (!is.numeric(tol) || length(tol)!=1L || !is.finite(tol) || tol<0)
+     stop("tol must be finite and non-negative")
    ind <- order(x)
    x <- x[ind] ## sort x
    w <- w[ind]
@@ -75,7 +90,7 @@ apply.spline <- function(spl,y) {
 ## Use cubic spline object spl, from setup.spline, to smooth data in y.
   if (is.matrix(y)) { 
     m <- ncol(y) 
-    y <- y[spl$ind,] ## order as x
+    y <- y[spl$ind,,drop=FALSE] ## order as x
   } else {
     m <- 1
     y <- y[spl$ind]
@@ -142,7 +157,9 @@ nearest <- function(k,X,gt.zero = FALSE,get.a=FALSE) {
   if (gt.zero) {
     Xu <- uniquecombs(X);ind <- attr(Xu,"index") ## Xu[ind,] == X
   } else { Xu <- X; ind <- 1:nrow(X)}
-  if (k>nrow(Xu)) stop("not enough unique values to find k nearest")
+  if (!is.numeric(k) || length(k)!=1L || !is.finite(k) ||
+      k<1 || k!=floor(k)) stop("k must be a positive integer")
+  if (k>=nrow(Xu)) stop("not enough unique values to find k nearest")
   nobs <- length(ind)
   n <- nrow(Xu)
   d <- ncol(Xu)
@@ -152,10 +169,10 @@ nearest <- function(k,X,gt.zero = FALSE,get.a=FALSE) {
   oo <- .C(C_k_nn,Xu=as.double(Xu),dist=as.double(dist),a=as.double(a),ni=as.integer(dist),
                     n=as.integer(n),d=as.integer(d),k=as.integer(k),get.a=as.integer(get.a))
 
-  dist <- matrix(oo$dist,n,k)[ind,]
+  dist <- matrix(oo$dist,n,k)[ind,,drop=FALSE]
   rind <- 1:nobs
   rind[ind] <- 1:nobs
-  ni <- matrix(rind[oo$ni+1],n,k)[ind,]
+  ni <- matrix(rind[oo$ni+1],n,k)[ind,,drop=FALSE]
   if (get.a) a=oo$a[ind] else a <- NULL
   list(ni=ni,dist=dist,a=a)
 } # nearest
@@ -196,6 +213,9 @@ kd.nearest <- function(kd,X,x,k) {
 ## corresponding kd tree kd, stored as an external pointer:
 ## attribute "kd_ptr" of kd. Returns array of indices to rows in
 ## X, along with corresponding distances.
+  if (!is.numeric(k) || length(k)!=1L || !is.finite(k) ||
+      k<1 || k!=floor(k) || k>nrow(X))
+    stop("k must be an integer between 1 and nrow(X)")
   nei <- .Call(C_Rkdnearest,kd,X,x,as.integer(k)) + 1 ## C to R
 }
 
@@ -367,7 +387,7 @@ spasm.smooth.cus <- function(object,X,residual=FALSE,block=0) {
   } else for (i in 1:object$nblock) { ## work through all blocks 
    ind <- object$ind[[i]]
    if (is.matrix(X)) {
-      X0 <- apply.spline(object$spl[[i]],X[ind,])
+      X0 <- apply.spline(object$spl[[i]],X[ind,,drop=FALSE])
       if (object$centre) X0 <- sweep(X0,2,colMeans(X0))
       if (residual) X[ind,] <- X[ind,] - X0
       else X[ind,] <-  X0
@@ -393,6 +413,7 @@ spasm.construct.default <- function(object,data) {
 ## * nblock - number of blocks.
 ## * ind, list where ind[[i]] gives rows to which block i applies.
   n <- nrow(data)
+  ind <- list()
   if (!is.null(object$block)) {
     block <- as.factor(get.var(object$block,data))
     nb <- length(levels(block))
