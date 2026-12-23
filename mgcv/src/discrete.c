@@ -3173,7 +3173,7 @@ SEXP CNCV(SEXP NCVr, SEXP NCV1r, SEXP NCV2r, SEXP Gr, SEXP rsdr, SEXP betar, SEX
   double *NCV,*NCV1,*NCV2,*w,*X,*v,*beta,*G,*rsd,*sp,**S,*db,*mar,*mdr;
   int *a,*d,*k,*ks,*m,nx,*p,*ts,*dt,nt,*qc,*nthreads,nprot=0,nS,ns,nsp,*sr,*soff,i,j,q,pg,nn,ck;
   SEXP K,M,I,MI,Sl,Si;
-  ptrdiff_t n,*ma,*md,*p1,*p2;
+  ptrdiff_t n,*ma,*md,*p1,*p2,ai,di,ae,de,aj;
   n = (ptrdiff_t)nrows(kr);
   ck = (int) ncols(kr);
   pg = (int) nrows(Gr);
@@ -3193,14 +3193,37 @@ SEXP CNCV(SEXP NCVr, SEXP NCV1r, SEXP NCV2r, SEXP Gr, SEXP rsdr, SEXP betar, SEX
   M = getListEl(nei,"ma"); // was m
   M = PROTECT(coerceVector(M,REALSXP));nprot++;
   mar = REAL(M);nn = length(M);
-  ma = (ptrdiff_t *)CALLOC(nn,sizeof(ptrdiff_t));
-  for (p1=ma,p2=p1+nn;p1<p2;p1++,mar++) *p1 = (ptrdiff_t) *mar;
   I = getListEl(nei,"d"); // was i
   I = PROTECT(coerceVector(I,INTSXP));nprot++;
   d = INTEGER(I);
   MI = getListEl(nei,"md"); // was mi
   MI = PROTECT(coerceVector(MI,REALSXP));nprot++;
   mdr = REAL(MI);
+  /* Validate before allocating native memory or entering parallel code. */
+  if (nn < 1 || XLENGTH(MI) != nn)
+    error("NCV requires matching non-empty ma and md vectors");
+  if (XLENGTH(rsdr) < n || XLENGTH(rsdr) < nn)
+    error("NCV residual buffer is too short");
+  for (i=0,ai=di=0;i<nn;i++) {
+    if (!R_FINITE(mar[i]) || mar[i] != floor(mar[i]) ||
+        mar[i] < ai || mar[i] >= XLENGTH(K))
+      error("invalid NCV drop neighbourhood endpoints");
+    if (!R_FINITE(mdr[i]) || mdr[i] != floor(mdr[i]) ||
+        mdr[i] < di || mdr[i] >= XLENGTH(I))
+      error("invalid NCV prediction neighbourhood endpoints");
+    ae = (ptrdiff_t) mar[i]; de = (ptrdiff_t) mdr[i];
+    for (aj=ai;aj<=ae;aj++)
+      if (a[aj] < 0 || a[aj] >= n || (aj > ai && a[aj] < a[aj-1]))
+        error("NCV drop indices must be sorted and in range");
+    for (;di<=de;di++) {
+      while (ai<=ae && a[ai] < d[di]) ai++;
+      if (ai>ae || a[ai] != d[di])
+        error("discrete NCV prediction neighbourhoods must be sorted subsets of drop neighbourhoods");
+    }
+    ai = ae + 1;
+  }
+  ma = (ptrdiff_t *)CALLOC(nn,sizeof(ptrdiff_t));
+  for (p1=ma,p2=p1+nn;p1<p2;p1++,mar++) *p1 = (ptrdiff_t) *mar;
   md = (ptrdiff_t *)CALLOC(nn,sizeof(ptrdiff_t));
   for (p1=md,p2=p1+nn;p1<p2;p1++,mdr++) *p1 = (ptrdiff_t) *mdr;
   /* now get the smoothing penalty matrix structure, Sr */
@@ -3375,7 +3398,7 @@ void ncvd(double *NCV,double *NCV1,double *NCV2,double *beta,double *db, double 
   l2c = (int **)CALLOC(ns,sizeof(int **)); // !!
   A1 = (double **)CALLOC(ns,sizeof(double *));
   mu1 = (double **)CALLOC(ns,sizeof(double *));
-  rsd1 = (double *)CALLOC((size_t) *nn,sizeof(double *));
+  rsd1 = (double *)CALLOC((size_t) *nn,sizeof(double));
   IAdAIA = (double **)CALLOC(ns,sizeof(double *));ba1 = (double **)CALLOC(ns,sizeof(double *));
   L = (double *)CALLOC((size_t) *pg * *pg,sizeof(double)); // !!
   Vl = (double *)CALLOC((size_t) *pg * *pg,sizeof(double)); // !!
@@ -3566,7 +3589,7 @@ void ncvd(double *NCV,double *NCV1,double *NCV2,double *beta,double *db, double 
       nu_size = nu;
       for (l=0;l<ns;l++) A1[l] = (double *)REALLOC(A1[l],nu*sizeof(double)); /* storage for dA_aa/d rho_l packed as A */ 
       A = (double *)REALLOC(A,nu*sizeof(double));A2 = (double *)REALLOC(A2,nu*sizeof(double));
-    } else { /* set up initial storage */
+    } else if (ch==0) { /* set up initial storage */
       nu_size = nu;
       for (l=0;l<ns;l++) A1[l] = (double *)CALLOC(nu,sizeof(double)); /* storage for dA_aa/d rho_l packed as A */ 
       A = (double *)CALLOC(nu,sizeof(double));A2 = (double *)CALLOC(nu,sizeof(double));
@@ -3625,7 +3648,7 @@ void ncvd(double *NCV,double *NCV1,double *NCV2,double *beta,double *db, double 
       q = md[i]-jj+1; /* size of predict neighbourhood */
       for (dum=j=0;j<q;j++) { /* loop over predict indices */
         i1 = d[jj+j]; /* need to match predict index to a dropped index */
-        while (i1 > a[ii+dum] && dum<M) dum++; // NOTE: need to throw an error if dum==M
+        while (dum<M && i1 > a[ii+dum]) dum++; /* match validated prediction index */
 	xx = bp[dum];
         if (xx!=0.0) NCVth[tid] += xx*xx/w[i1];
 	if (j==0) rsd1[i] = xx; /* store first (and only in cases where useful) weighted cross validated residual */
@@ -3692,7 +3715,7 @@ void ncvd(double *NCV,double *NCV1,double *NCV2,double *beta,double *db, double 
         q = md[i]-jj+1; /* size of predict neighbourhood */
         for (dum=j=0;j<q;j++) { /* loop over predict indices */
           i1 = d[jj+j]; /* need to match predict index to a dropped index */
-          while (i1 > a[ii+dum] && dum<M) dum++; // NOTE: need to throw an error if dum==M
+          while (dum<M && i1 > a[ii+dum]) dum++; /* match validated prediction index */
 	  xx = ba1p[dum] * bp[dum];
           if (xx!=0.0) NCV1th[tid*ns+l] += 2*xx/w[i1]; /* deriv of NCV wrt rho_l */
         }
@@ -3779,7 +3802,7 @@ void ncvd(double *NCV,double *NCV1,double *NCV2,double *beta,double *db, double 
 	  q = md[i]-jj+1; /* size of predict neighbourhood */
           for (dum=j=0;j<q;j++) { /* loop over predict indices */
             i1 = d[jj+j]; /* need to match predict index to a dropped index */
-            while (i1 > a[ii+dum]&&dum<M) dum++; // NOTE: need to throw an error if dum==M
+            while (dum<M && i1 > a[ii+dum]) dum++; /* match validated prediction index */
 	    xx = ba1p[dum] * ba2p[dum] + bp[dum]*ba2[dum+tid*maxM];
             if (xx!=0.0) NCV2th[tid*ns*ns+l+r*ns] += 2 * xx/w[i1]; /* deriv of NCV wrt rho_l */
           }
@@ -3815,7 +3838,7 @@ void ncvd(double *NCV,double *NCV1,double *NCV2,double *beta,double *db, double 
     FREE(NCV1th);FREE(NCV2th);
     FREE(NCVth);
   }
-  FREE(xbiwork);FREE(xbpwork);FREE(xbdwork);
+  FREE(ichunk);FREE(xbiwork);FREE(xbpwork);FREE(xbdwork);
 } /* ncvd */
 
 

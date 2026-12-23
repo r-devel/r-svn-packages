@@ -18,6 +18,7 @@ Except for a quadratic loss, \eqn{V}{V} can not be computed exactly, but it can 
 The NCV score computed in this way is optimized using a BFGS quasi-Newton method, adapted to the case in which smoothing parameters tending to infinity may cause indefiniteness.
 
 For \code{bam(...,discrete=TRUE)} NCV can be used to estimate the smoothing parameters of the working penalized weighted linear model. This is typically very expensive relative to REML estimation, but the cost can be mitigated by basing the NCV criterion on a sample (usually random of the neighbourhoods). Note that in the case in which leave-out-neighbourhood CV is used to reduce the effects of autocorrelation, it is important to supply a neighbourhood for each observation, and to supply a \code{sample} element in \code{nei}. This ensures that the parameter covariance matrix is estimated correctly.     
+Each prediction neighbourhood must be a subset of its corresponding dropped neighbourhood for \code{bam(...,discrete=TRUE)}.
 
 }
 

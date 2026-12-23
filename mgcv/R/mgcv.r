@@ -1685,6 +1685,9 @@ gam.outer <- function(lsp,fscale,family,control,method,optimizer,criterion,scale
   if (length(lsp)==0) { ## no sp estimation to do -- run a fit instead
     optimizer[2] <- "no.sps" ## will cause gam2objective to be called, below
   }
+  ## With no smoothing penalties, optimize any family/scale parameters directly.
+  if (optimizer[1]=="efs" && optimizer[2]!="no.sps" && !length(G$S))
+    optimizer <- c("outer","newton")
   nbGetTheta <- substr(family$family[1],1,17)=="Negative Binomial" && length(family$getTheta())>1
   if (nbGetTheta) stop("Please provide a single value for theta or use nb to estimate it")
  
@@ -1731,7 +1734,8 @@ gam.outer <- function(lsp,fscale,family,control,method,optimizer,criterion,scale
   } else { ## methods calling gam.fit3 
     args <- list(X=G$X,y=G$y,Eb=G$Eb,UrS=G$UrS,offset=G$offset,U1=G$U1,Mp=G$Mp,family=family,
              weights=G$w,control=control,scoreType=criterion,gamma=gamma,scale=scale,
-             L=G$L,lsp0=G$lsp0,null.coef=G$null.coef,n.true=G$n.true,Sl=G$Sl,start=start,nei=nei)
+             L=G$L,lsp0=G$lsp0,null.coef=G$null.coef,n.true=G$n.true,Sl=G$Sl,start=start,nei=nei,
+             dev.extra=G$dev.extra,pearson.extra=G$pearson.extra)
   
     if (optimizer[2]=="nlm") {
        b <- nlm(gam4objective, lsp, typsize = lsp, fscale = fscale, 

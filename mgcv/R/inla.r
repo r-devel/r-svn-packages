@@ -96,18 +96,29 @@ logf <- function(beta,b,Bi=NULL,Xm=NULL,deriv=0) {
   } ## deviance done
   ## now the smoothing prior/penalty
   sp <- if (is.null(b$full.sp)) b$sp else b$full.sp ## handling linked sp's
-  if (length(b$smooth)) {
-    k <- 1;pen <- 0
-    for (i in 1:length(b$smooth)) for (j in 1:length(b$smooth[[i]]$S)) {
-      ind <- b$smooth[[i]]$first.para:b$smooth[[i]]$last.para
-      b0 <- beta[ind]
-      Sb <- b$smooth[[i]]$S[[j]] %*% b0 * sp[k]
-      pen <- pen + sum(b0*Sb)
-      if (deriv) dd[ind] <- dd[ind] + Sb
-      k <- k + 1 
+  S <- b$S; off <- b$off
+  if (is.null(S)) { ## fitted objects store parametric and smooth penalties separately
+    S <- b$paraPen$S; off <- b$paraPen$off
+    for (sm in b$smooth) for (Sj in sm$S) {
+      S <- c(S,list(Sj))
+      off <- c(off,sm$first.para)
     }
   }
+  pen <- 0
+  for (k in seq_along(S)) {
+    ind <- off[k] + seq_len(ncol(S[[k]])) - 1
+    b0 <- beta[ind]
+    Sb <- drop(S[[k]] %*% b0) * sp[k]
+    pen <- pen + sum(b0*Sb)
+    if (deriv) dd[ind] <- dd[ind] + Sb
+  }
+  if (!is.null(b$H)) {
+    Sb <- drop(b$H %*% beta)
+    pen <- pen + sum(beta*Sb)
+    if (deriv) dd <- dd + Sb
+  }
   if (deriv && !is.null(Bi)) dd <- drop(t(dd) %*% Bi)
+  if (deriv) dd <- dd/b$sig2
   list(ll =(sll + pen)/(2*b$sig2),dd=dd) ## on neg log lik scale
 } ## logf
 
@@ -134,10 +145,10 @@ Acomp <- function(A,ortho=TRUE) {
     Bi <- t(backsolve(R,t(Q[,1:p])))
     if (p<n) Bi <- cbind(Bi,Q[,(p+1):n])
   } else { ## cross-products and one LU based solve - BLAS friendly
-    C <- A[,-(1:p)]
-    D <- A[,1:p] - C %*% t(C)
+    C <- A[,-seq_len(p),drop=FALSE]
+    D <- A[,seq_len(p),drop=FALSE] - tcrossprod(C)
     Di <- try(solve(D),silent=TRUE)
-    if (inherits(Di,"try-error")) stop("rank deficient re-parameterization")
+    if (inherits(Di,"try-error")) return(Acomp(A,ortho=TRUE))
     B <- rbind(A,cbind(t(C),diag(n-p)))
     tCDi <- t(C)%*%Di 
     Bi <- rbind(cbind(Di,-Di %*% C),cbind(-tCDi,diag(n-p)+tCDi%*%C))
@@ -181,7 +192,7 @@ Rsolve <- function(R,b) {
     a <- backsolve(R,forwardsolve(R,b,upper.tri=TRUE,transpose=TRUE))
   } else {
     ipiv <- piv; ipiv[piv] <- 1:ncol(R)
-    a <- if (is.matrix(b)) backsolve(R,forwardsolve(R,b[piv,],upper.tri=TRUE,transpose=TRUE))[ipiv,] else
+    a <- if (is.matrix(b)) backsolve(R,forwardsolve(R,b[piv,,drop=FALSE],upper.tri=TRUE,transpose=TRUE))[ipiv,,drop=FALSE] else
     backsolve(R,forwardsolve(R,b[piv],upper.tri=TRUE,transpose=TRUE))[ipiv]
   }
   if (!is.null(d)) a <- a * d
@@ -190,8 +201,8 @@ Rsolve <- function(R,b) {
 
 ginla <- function(G,A=NULL,nk=16,nb=100,J=1,interactive=FALSE,integ=0,approx=0) {
 ## apply inla to a gam post fit
-## A is matrix or vector of linear transforms of interest, or an indices
-## of the coefficients of interest (only if length!=p).
+## A is a matrix of linear transforms of interest, or indices
+## of the coefficients of interest.
 ## TODO:
 ##      * bam and gam option to return Hessian (Sl.fitChol computes hessian,
 ##        but in gam its buried deeper)?
@@ -222,11 +233,24 @@ ginla <- function(G,A=NULL,nk=16,nb=100,J=1,interactive=FALSE,integ=0,approx=0) 
   }
   
   ## Gaussian approximation is that log(sp) ~ N(lsp,V)
-  if (integ>0) { ## integration requested
+  if (integ>0 && length(lsp)) { ## integration requested
     rV <- chol(V) ## Rv'z + lsp gives trial sp
     ip <- dg(ncol(rV)) ## integration points
     nip <- nrow(ip$D)
   } else nip <- 0
+
+  if (nip && n.theta>0) {
+    G0$family <- b$family
+    G0$family$n.theta <- 0 ## integration refits must keep trial theta fixed
+    if (!is.null(G0$family$preinitialize)) {
+      preinit <- G0$family$preinitialize
+      G0$family$preinitialize <- function(...) {
+        ret <- preinit(...)
+        ret$Theta <- NULL ## retain response preprocessing, without resetting trial theta
+        ret
+      }
+    }
+  }
 
   if (!is.null(G$family$preinitialize)) {
     if (inherits(G$family,"general.family")) {
@@ -244,25 +268,28 @@ ginla <- function(G,A=NULL,nk=16,nb=100,J=1,interactive=FALSE,integ=0,approx=0) 
   }
 
   X <- G$X
-  G$prior.weights <- G$w
+  G$y <- b$y ## includes ordinary-family response initialization
+  G$prior.weights <- b$prior.weights
   G$sp <- b$sp
+  G$full.sp <- b$full.sp
   reml <- rep(0,nip)
   dens <- list() ## list of lists of splines representing target density
-  beta.lim <- matrix(0,ncol(X),2) ## evaluation limits for each A beta
   p <- ncol(b$Vp)
   if (!is.null(A)) { ## a transformation of original parameters is required
-    if (is.matrix(A)||length(A)==p) { ## linear transforms needed
+    if (is.matrix(A)) { ## linear transforms needed
+      if (!nrow(A)||ncol(A)!=p) stop("A must have one column per coefficient")
       B <- Acomp(A,is.null(G$Xd)) ## use orthogonal method only with gam fitting
       pa <- nrow(A)
       kind <- 1:pa
     } else { ## just a list of elements of beta
       A <- round(A)
       pa <- length(A)
-      if (max(A)>p||min(A)<1||pa>p) stop("something wrong with A index vector")
+      if (!pa||any(!is.finite(A))||max(A)>p||min(A)<1||pa>p) stop("something wrong with A index vector")
       kind <- A
       B <- list()
     }
   } else { pa=p;kind <- 1:pa;B <- list()}
+  beta.lim <- matrix(0,pa,2) ## limits in output-row order
   iprog <- 0
   if (prog) prg <- txtProgressBar(min = 0, max = (nip+1)*pa, initial = 0,
               char = "=",width = NA, title="Progress", style = 3)
@@ -274,14 +301,13 @@ ginla <- function(G,A=NULL,nk=16,nb=100,J=1,interactive=FALSE,integ=0,approx=0) 
        wprior <- -sum((sp-lsp)^2/(200)) ## include the prior assumed in sp.vcov
        if (n.theta>0) { ## set family hyper-parameters
          ii <- 1:n.theta
-         G$family$putTheta(sp[ii])
-	 G$n.theta <- 0 ## fixed not estimated now.
+         G0$family$putTheta(sp[ii])
 	 sp <- sp[-ii]
        }
        if (scale.estimated) {
          scale <- exp(sp[length(sp)])
 	 sp <- sp[-length(sp)]
-       } else scale <- 1	 
+       } else scale <- b$sig2
        sp <- exp(sp)
        if (inherits(G,"gam.prefit")) b <- gam(G=G0,method="REML",sp=sp,scale=scale) else
        b <- bam(G=G0,sp=sp,scale=scale)
@@ -289,6 +315,7 @@ ginla <- function(G,A=NULL,nk=16,nb=100,J=1,interactive=FALSE,integ=0,approx=0) 
        reml[qq] <- -b$gcv.ubre + wprior
     } else max.reml <- -b$gcv.ubre ## maximum LAML
     G$family <- b$family
+    G$full.sp <- b$full.sp
     G$sig2 <- b$sig2
     
     beta <- coef(b)
@@ -296,7 +323,7 @@ ginla <- function(G,A=NULL,nk=16,nb=100,J=1,interactive=FALSE,integ=0,approx=0) 
       b$Vp <- B$B%*%b$Vp%*%t(B$B)
       beta <- drop(B$B%*%beta)
     }
-    if (approx<2) {
+    if (approx<2 && p>1) {
       H <- cholinv(b$Vp) ## get Hessian - would be better returned directly by gam/bam
       dpc <- 1/sqrt(diag(H)) ## diagonal pre-conditioning
       R1 <- chol(dpc*t(H*dpc),pivot=TRUE)
@@ -311,7 +338,7 @@ ginla <- function(G,A=NULL,nk=16,nb=100,J=1,interactive=FALSE,integ=0,approx=0) 
     kk <- 0
     for (k in kind) {
       kk <- kk + 1 ## counter for output arrays
-      if (approx<2) { ## need R'R = H[-k,-k] (pivoted & pre-conditioned)
+      if (approx<2 && p>1) { ## need R'R = H[-k,-k] (pivoted & pre-conditioned)
         kd <- which(piv==k) ## identify column of pivoted R1 corresponding to col k in H
         R <- choldrop(R1,kd) ## update R
         pivk <- piv[-kd]; pivk[pivk>k] <- pivk[pivk>k]-1 ## pivots updated
@@ -322,7 +349,7 @@ ginla <- function(G,A=NULL,nk=16,nb=100,J=1,interactive=FALSE,integ=0,approx=0) 
       bg <- qn*sd[k]+beta[k]
       BM[k,] <- bg
       BM[-k,] <- beta[-k] + b$Vp[-k,k]%*%((t(bg)-beta[k])/b$Vp[k,k]) ## Gaussian approx.
-      if (approx==0) { ## get actual modes
+      if (approx==0 && p>1) { ## get actual modes
         db <- db0 <- beta*0
         for (i in c((nk/2):1,(nk/2):nk)) {
           beta0 <- BM[,i] + db0
@@ -352,7 +379,8 @@ ginla <- function(G,A=NULL,nk=16,nb=100,J=1,interactive=FALSE,integ=0,approx=0) 
         }
       } else for (i in 1:nk) dens0[i] <- logf(BM[,i],G,B$Bi,X,deriv=0)$ll	
       ## now get the log determinant correction...
-      if (approx<2) {
+      if (approx<2 && p>1) {
+        ldet[] <- ldetH ## retain the modal Hessian when no valid update is available
         if (J>1) {
           vb <- apply(BM,1,var);vb[k] <- 0
           j <- length(vb)
@@ -364,17 +392,23 @@ ginla <- function(G,A=NULL,nk=16,nb=100,J=1,interactive=FALSE,integ=0,approx=0) 
         for (i in 1:nk) if (is.finite(dens0[i])) {
           bm <- BM[,i]
           db <- beta - bm;db[k] <- 0
-          db <- db/sqrt(sum(db^2))*step.length
+          db.norm <- sqrt(sum(db^2))
+          if (!is.finite(db.norm)||db.norm==0) next
+          db <- db/db.norm*step.length
+          u <- NULL
           for (j in 1:J) {
-            h = H[-k,-k] %*% db[-k] + if (j>1)  u%*%(D[1:(2*(j-1))]*(t(u)%*%db[-k])) else 0
-            g1 <-  glogf(bm+db/2,G,B$Bi,X) - glogf(bm-db/2,G,B$Bi,X)
-	    v <- cbind(h/sqrt(sum(db[-k]*h)),g1[-k]/sqrt(sum(db*g1)))
+            h = H[-k,-k,drop=FALSE] %*% db[-k] + if (j>1) u%*%(D[seq_len(ncol(u))]*(t(u)%*%db[-k])) else 0
+            g1 <- glogf(bm+db/2,G,B$Bi,X) - glogf(bm-db/2,G,B$Bi,X)
+            dh <- sum(db[-k]*h); dg <- sum(db*g1)
+            if (!is.finite(dh)||!is.finite(dg)||dh<=0||dg<=0) break
+	    v <- cbind(h/sqrt(dh),g1[-k]/sqrt(dg))
             u <- if (j>1) cbind(v,u) else v
 	    db <- -db; if (j<J) db[del[j]] <- 0
           }
-          #Hu <- backsolve(R,forwardsolve(Rt,u)) %*% diag(D)
-	  Hu <- Rsolve(R,u) %*% diag(D)
-          ldet[i] <- (ldetH + as.numeric(determinant(diag(2*J)+t(u)%*%Hu)$modulus))
+          if (!is.null(u)) {
+            Hu <- Rsolve(R,u) %*% diag(D[seq_len(ncol(u))])
+            ldet[i] <- ldetH + as.numeric(determinant(diag(ncol(u))+t(u)%*%Hu)$modulus)
+          }
         }
       } else ldet <-  0 ## constant	
       dens0 <- -dens0 - ldet/2
@@ -405,8 +439,8 @@ ginla <- function(G,A=NULL,nk=16,nb=100,J=1,interactive=FALSE,integ=0,approx=0) 
       ## normalizing interpolant as well...
       din$coefficients[,1] <- din$coefficients[,1] - log(n.const)
       dens[[qq+1]][[kk]] <- din
-      if (qq==0||bg0<beta.lim[k,1]) beta.lim[k,1] <- bg0
-      if (qq==0||bg1>beta.lim[k,2]) beta.lim[k,2] <- bg1
+      if (qq==0||bg0<beta.lim[kk,1]) beta.lim[kk,1] <- bg0
+      if (qq==0||bg1>beta.lim[kk,2]) beta.lim[kk,2] <- bg1
       ## normalize
       iprog <- iprog + 1
       if (prog) setTxtProgressBar(prg, iprog)

@@ -34,12 +34,11 @@ gfam <- function(fl) {
     fam <- paste(fam,fl[[i]]$family,sep=sep)
     link <- paste(link,fl[[i]]$link,sep=sep)
     if (inherits(fl[[i]],"extended.family")) {
-      if (fl[[i]]$scale < 0) { 
-        n.theta <- n.theta + fl[[i]]$n.theta + 1 
-        theta <- c(fl[[i]]$getTheta(),0)
-      } else {
-        n.theta <- n.theta + fl[[i]]$n.theta
-        theta <- fl[[i]]$getTheta()
+      theta <- if (fl[[i]]$n.theta>0) fl[[i]]$getTheta() else numeric(0)
+      n.theta <- n.theta + fl[[i]]$n.theta
+      if (fl[[i]]$scale < 0) {
+        n.theta <- n.theta + 1
+        theta <- c(theta,0)
       }
     } else { ## exponential family
       if (fl[[i]]$scale<0) {
@@ -64,13 +63,10 @@ gfam <- function(fl) {
   putTheta <- function(theta) {
     assign(".Theta", theta,envir=environment(sys.function()))
     fl <- get(".fl");i0 <- 1 
-    for (i in 1:length(fl)) if (inherits(fl[[i]],"extended.family")) { ## putTheta to components as well
-      nth <- fl[[i]]$n.theta + if (fl[[i]]$scale<0) 1 else 0 # number of params including any scale 
-      if (fl[[i]]$n.theta>0) { ## only store non-scale params
-        th <- if (fl[[i]]$scale<0) theta[i0:(i0+nth-2)] else theta[i0:(i0+nth-1)]
-	fl[[i]]$putTheta(th)
-      }
-      i0 <- i0 + nth
+    for (i in 1:length(fl)) { ## putTheta to components as well
+      nth <- if (inherits(fl[[i]],"extended.family")) fl[[i]]$n.theta else 0
+      if (nth>0) fl[[i]]$putTheta(theta[i0 + seq_len(nth) - 1])
+      i0 <- i0 + nth + if (fl[[i]]$scale<0) 1 else 0
     }
   } ## putTheta gfam
   
@@ -94,7 +90,7 @@ gfam <- function(fl) {
       ii <- which(fi==i) ## index of data to which this family applies
       if (inherits(fl[[i]],"extended.family")) {
         nth <- fl[[i]]$n.theta
-	th <- if (nth) theta[i0:(i0+nth-1)] else NULL
+	th <- if (nth) theta[i0 + seq_len(nth) - 1] else fl[[i]]$getTheta()
 	r[ii] <- fl[[i]]$dev.resids(y[ii],mu[ii],wt[ii],th) ## dev resids
       } else { ## standard exponential family 
         nth <- 0
@@ -147,8 +143,8 @@ gfam <- function(fl) {
       ii <- which(fi==i) ## index of data to which this family applies
       if (inherits(fl[[i]],"extended.family")) {
         nth <- fl[[i]]$n.theta
-	ith <- i0:(i0+nth-1) ## index of theta params for this family in theta
-	th <- if (nth) theta[ith] else NULL
+	ith <- i0 + seq_len(nth) - 1 ## index of theta params for this family in theta
+	th <- if (nth) theta[ith] else fl[[i]]$getTheta()
       } else nth <- 0
       if (fl[[i]]$scale<0) {
         rho <- theta[i0+nth] ## log scale parameter
@@ -199,12 +195,12 @@ gfam <- function(fl) {
         vi <- fl[[i]]$variance(mu[ii])
 	dv <- fl[[i]]$dvar(mu[ii])
 	ri <- y[ii] - mu[ii]
-        r$Dmu[ii] <- -2*ri/(vi*scale)
-	r$Dmu2[ii] <- 2*(1 + ri*dv/vi)/(vi*scale)
-	r$EDmu2[ii] <- 2/(vi*scale)
+        r$Dmu[ii] <- -2*wt[ii]*ri/(vi*scale)
+	r$Dmu2[ii] <- 2*wt[ii]*(1 + ri*dv/vi)/(vi*scale)
+	r$EDmu2[ii] <- 2*wt[ii]/(vi*scale)
 	if (level>0) {
 	  d2v <- fl[[i]]$d2var(mu[ii]) 
-          r$Dmu3[ii] <- -r$Dmu2[ii]*dv/vi + 2*(ri*(d2v/vi-(dv/vi)^2) -dv/vi)/(vi*scale)
+          r$Dmu3[ii] <- -r$Dmu2[ii]*dv/vi + 2*wt[ii]*(ri*(d2v/vi-(dv/vi)^2) -dv/vi)/(vi*scale)
 	  if (fl[[i]]$scale<0) { ## need to append derivs w.r.t. log scale as well
             D <- fl[[i]]$dev.resids(y[ii],mu[ii],wt[ii])
 	    r$Dth[ii,isc] <- -D/scale
@@ -216,7 +212,7 @@ gfam <- function(fl) {
 	if (level>1) { ## whole damn lot - packing convention here is a pain
 	  d3v <- fl[[i]]$d3var(mu[ii])
           r$Dmu4[ii] <- -r$Dmu2[ii]*d2v/vi -2*r$Dmu3[ii]*dv/vi +
-	  2*(2*((dv/vi)^2-d2v/vi)+ri*(d3v/vi-3*dv*d2v/vi^2+2*(dv/vi)^3))/(vi*scale)
+	  2*wt[ii]*(2*((dv/vi)^2-d2v/vi)+ri*(d3v/vi-3*dv*d2v/vi^2+2*(dv/vi)^3))/(vi*scale)
           if (fl[[i]]$scale<0) { ## 2nd derivs w.r.t log scale
             ijsc <- filsc(n.theta,i0,nth)
 	    r$Dmu3th[ii,isc] <- -r$Dmu3[ii]
@@ -326,17 +322,20 @@ gfam <- function(fl) {
       ii <- which(fi==i) ## index of data to which this family applies
       if (inherits(fl[[i]],"extended.family")) {
         nth <- fl[[i]]$n.theta 
-	ith <- i0 + 1:nth - 1
-	th <- if (nth>0) theta[ith] else 0
+	ith <- i0 + seq_len(nth) - 1
+	th <- if (nth>0) theta[ith] else fl[[i]]$getTheta()
 	sca <- if (fl[[i]]$scale<0) exp(theta[i0+nth]) else 1
         li <- fl[[i]]$ls(y[ii],w[ii],th,sca)
 	ls <- ls + li$ls
+        lth <- seq_len(nth)
 	if (fl[[i]]$scale<0) {
 	  nth <- nth + 1; ith <- c(ith,i0+nth-1)
-	}  
-        if (nth>0) { 
-	  lsth1[ith] <- li$lsth1
-	  LSTH1[ii,ith] <- li$LSTH1;lsth2[ith,ith] <- li$lsth2
+          lth <- c(lth,length(li$lsth1)) ## scale is the last component derivative
+	}
+        if (nth>0) {
+	  lsth1[ith] <- li$lsth1[lth]
+	  LSTH1[ii,ith] <- matrix(li$LSTH1,length(ii),length(li$lsth1))[,lth,drop=FALSE]
+          lsth2[ith,ith] <- as.matrix(li$lsth2)[lth,lth,drop=FALSE]
 	}  
       } else { ## exponential family
         if (fl[[i]]$scale<0) {
@@ -347,7 +346,11 @@ gfam <- function(fl) {
 	if (nth) { ## derivs are w.r.t. log scale - note ls returns dervis w.r.t. scale.
           lsth1[i0] <- li[2]*sca
 	  lsth2[i0,i0] <- li[3]*sca^2 + li[2]*sca
-	  LSTH1[ii,i0] <- sca*as.numeric(w[ii]>0)*li[2]/sum(w[ii]>0)
+          jj <- ii[w[ii]>0]
+          if (fl[[i]]$family=="Gamma") {
+            ws <- w[jj]/sca
+            LSTH1[jj,i0] <- ws*(digamma(ws)-log(ws))
+          } else if (length(jj)) LSTH1[jj,i0] <- sca*li[2]/length(jj)
         }
       }
       i0 <- i0 + nth 
@@ -364,9 +367,10 @@ gfam <- function(fl) {
     for (i in 1:length(fl)) { ## family loop
       ii <- which(fi==i) ## index of data to which this family applies
       if (inherits(fl[[i]],"extended.family")) {
-        nth <- fl[[i]]$n.theta; ith <- 1:nth-1 + i0
-        dev <- sum(fl[[i]]$dev.resids(y[ii],mu[ii],wt[ii],theta[ith]))
-        aic <- aic + fl[[i]]$aic(y[ii],mu[ii],theta[ith],wt[ii],dev) ## dev resids
+        nth <- fl[[i]]$n.theta; ith <- i0 + seq_len(nth) - 1
+        th <- if (nth) theta[ith] else fl[[i]]$getTheta()
+        dev <- sum(fl[[i]]$dev.resids(y[ii],mu[ii],wt[ii],th))
+        aic <- aic + fl[[i]]$aic(y[ii],mu[ii],th,wt[ii],dev) ## dev resids
 	i0 <- i0 + nth + if (fl[[i]]$scale<0) 1 else 0
       } else {
         dev <- sum(fl[[i]]$dev.resids(y[ii],mu[ii],wt[ii])) 
@@ -391,23 +395,25 @@ gfam <- function(fl) {
     fi -> attr(fl,"fi") ## add fi as attributed to fl
     family$putfl(fl)    ## store modified fl 
     n.theta <- attr(fl,"n.theta")
-    Theta <- rep(0,n.theta)
+    Theta <- get(".Theta")
     theta.mod <- FALSE
     i0 <- 1 ## current start in theta vector
     for (i in 1:length(fl)) if (inherits(fl[[i]],"extended.family")) { ## family loop
       ii <- which(fi==i) ## index of data to which this family applies
       nth <- fl[[i]]$n.theta
       if (!is.null(fl[[i]]$preinitialize)) {
-        ith <- i0 + 1:nth - 1
+        ith <- i0 + seq_len(nth) - 1
         pri <- fl[[i]]$preinitialize(y[ii],fl[[i]])
         if (!is.null(pri$y)) {
 	  y[ii] <- pri$y
         }
-        if (is.null(pri$Theta)) {
-          Theta[ith] <- fl[[i]]$getTheta()
-        } else {
-          theta.mod <- TRUE
-	  Theta[ith] <- pri$Theta
+        if (nth>0) {
+          if (is.null(pri$Theta)) {
+            Theta[ith] <- fl[[i]]$getTheta()
+          } else {
+            theta.mod <- TRUE
+            Theta[ith] <- pri$Theta
+          }
         }
       }	
       i0 <- i0 + nth + if (fl[[i]]$scale<0) 1 else 0
@@ -447,8 +453,9 @@ gfam <- function(fl) {
         sep <- if (i==1) "" else ","
         fam <- paste(fam,fl[[i]]$family,sep=sep)
 	dev <- dev + sum(fl[[i]]$dev.resids(y[ii],fitted[ii],prior.weights[ii]))
-	wtdmu <- if (intercept) sum(prior.weights[ii] * y[ii])/sum(prior.weights[ii]) else linkinv(offset[ii])
-        nulldev <- nulldev + sum(fl[[i]]$dev.resids(y[ii], rep(wtdmu,length(ii)), prior.weights[ii]))
+	wtdmu <- if (intercept) rep(sum(prior.weights[ii] * y[ii])/sum(prior.weights[ii]),length(ii)) else
+          fl[[i]]$linkinv(offset[ii])
+        nulldev <- nulldev + sum(fl[[i]]$dev.resids(y[ii],wtdmu,prior.weights[ii]))
       }
     }
     fam <- paste(fam,"}",sep="")
@@ -504,29 +511,30 @@ gfam <- function(fl) {
     if (is.null(eta)) {
       for (i in 1:nf) {
         ii <- which(fi==i) ## index of data to which this family applies
+        if (!length(ii)) next
         if (is.null(fl[[i]]$predict)) {
-	  fit[ii] <- off[ii] + if (is.list(X)) Xbd(X$Xd,beta,k=X$kd[ii,],ks=X$ks,ts=X$ts,
-	                      dt=X$dt,v=X$v,qc=X$qc,drop=X$drop) else drop(X[ii,]%*%beta)
+	  fit[ii] <- off[ii] + if (is.list(X)) Xbd(X$Xd,beta,k=X$kd[ii,,drop=FALSE],ks=X$ks,ts=X$ts,
+	                      dt=X$dt,v=X$v,qc=X$qc,drop=X$drop) else drop(X[ii,,drop=FALSE]%*%beta)
 	  if (se) {
-            se.fit[ii] <- if (is.list(X)) sqrt(pmax(0,diagXVXd(X$Xd,Vb,k=X$kd[ii,],ks=X$ks,ts=X$ts,
+            se.fit[ii] <- if (is.list(X)) sqrt(pmax(0,diagXVXd(X$Xd,Vb,k=X$kd[ii,,drop=FALSE],ks=X$ks,ts=X$ts,
 		                               dt=X$dt,v=X$v,qc=X$qc,drop=X$drop,nthreads=1))) else
-	                  sqrt(pmax(0,rowSums((X[ii,]%*%Vb)*X[ii,])))
+	                  sqrt(pmax(0,rowSums((X[ii,,drop=FALSE]%*%Vb)*X[ii,,drop=FALSE])))
 	    se.fit[ii] <- se.fit[ii]*abs(fl[[i]]$mu.eta(fit[ii]))
           }
           fit[ii] <- fl[[i]]$linkinv(fit[ii])
 	} else {
 	  if (se) {
 	    if (is.list(X)) {
-              Xi <- X;Xi$kd <- X$kd[ii,]
-            } else Xi <- X[ii,]
+              Xi <- X;Xi$kd <- X$kd[ii,,drop=FALSE]
+            } else Xi <- X[ii,,drop=FALSE]
             pr <- fl[[i]]$predict(fl[[i]],se=se,eta=eta,y=y[ii],X=Xi,
                   beta=beta,off=off[ii],Vb=Vb)
 	    if (is.matrix(pr[[1]])) stop("gfam mixed response scale prediction not possible here")	
 	    se.fit[ii] <- pr$se.fit
 	    fit[ii] <- pr$fit
 	  } else {
-            fit[ii] <- off[ii] + if (is.list(X)) Xbd(X$Xd,beta,k=X$kd[ii,],ks=X$ks,ts=X$ts,
-	                         dt=X$dt,v=X$v,qc=X$qc,drop=X$drop) else drop(X[ii,]%*%beta)
+            fit[ii] <- off[ii] + if (is.list(X)) Xbd(X$Xd,beta,k=X$kd[ii,,drop=FALSE],ks=X$ks,ts=X$ts,
+	                         dt=X$dt,v=X$v,qc=X$qc,drop=X$drop) else drop(X[ii,,drop=FALSE]%*%beta)
             pr <- fl[[i]]$predict(fl[[i]],se=se,eta=fit[ii])[[1]]
             if (is.matrix(pr)) stop("gfam mixed response scale prediction not possible here")
             fit[ii] <- pr

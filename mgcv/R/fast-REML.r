@@ -21,7 +21,7 @@ singleStrans <- function(S,rank=NULL,ldet=FALSE) {
     diag(R)[(rank+1):k] <- 1
   }
   ## compute the log determinant if required... 
-  ldet <- if (ldet) 2*sum(log(diag(chol(tcrossprod(R[1:rank,]))))) else 0
+  ldet <- if (ldet) 2*sum(log(diag(chol(tcrossprod(R[1:rank,,drop=FALSE]))))) else 0
   Ri[piv,] <- solve(R)
   R[,piv] <- R
   list(D=Ri,Di=R,rank=rank,ldet=ldet)
@@ -51,7 +51,7 @@ iniStrans <- function(S,rank = NULL,trans.ldet=FALSE) {
   R[ind,ind] <- diag(length(ind))
   # S1 <- S # save original for checking
   for (i in 1:m) {
-    S[[i]] <- forwardsolve(t(R),t(forwardsolve(t(R),S[[i]][piv,piv])))[1:rank,1:rank]
+    S[[i]] <- forwardsolve(t(R),t(forwardsolve(t(R),S[[i]][piv,piv,drop=FALSE])))[1:rank,1:rank,drop=FALSE]
     S[[i]] <- (S[[i]] + t(S[[i]]))*.5
   }
   T <- backsolve(R,diag(p))[ipiv,]
@@ -60,7 +60,7 @@ iniStrans <- function(S,rank = NULL,trans.ldet=FALSE) {
   ## So T will map original S to transformed S, and R[,ipiv] is inverse transform.
   ## now get the correction to be added to the log|sum_i S_i| to get log generalized
   ## determinant in orginal parameterization...
-  tldet <- if (trans.ldet) 2*sum(log(diag(chol(tcrossprod(R[1:rank,]))))) else 0
+  tldet <- if (trans.ldet) 2*sum(log(diag(chol(tcrossprod(R[1:rank,,drop=FALSE]))))) else 0
   list(S=S,T=T,Ti=R[,ipiv],rank=rank,trans.ldet=tldet)
 } ## iniStrans
 
@@ -121,12 +121,12 @@ Sl.setup <- function(G,cholesky=FALSE,no.repara=FALSE,sparse=FALSE,keepS=FALSE) 
           } else Sl[[b]]$S[[k]] <- G$S[[ind[[k]]]]
           St <- St + Sl[[b]]$S[[k]] 
         }
-        Sl[[b]]$start <- off[ind[1]]
+        Sl[[b]]$start <- off[i]
         Sl[[b]]$stop <- Sl[[b]]$start + nr - 1
 	Sl[[b]]$lambda <- rep(1,length(ind)) ## dummy at this stage
 	Sl[[b]]$repara <- FALSE
       } else { ## singleton
-        Sl[[b]] <- list(start=off[ind], stop=off[ind]+nrow(G$S[[ind]])-1,
+        Sl[[b]] <- list(start=off[i], stop=off[i]+nrow(G$S[[ind]])-1,
                         rank=G$rank[ind],S=list(G$S[[ind]]))
         Sl[[b]]$S <- list(G$S[[ind]])
 	Sl[[b]]$lambda <- 1 ## dummy at this stage
@@ -333,7 +333,7 @@ Sl.setup <- function(G,cholesky=FALSE,no.repara=FALSE,sparse=FALSE,keepS=FALSE) 
 	lambda <- c(lambda,1/D.norm^2) ## record corresponding lambda
       } else { ## non-diagonal penalty branch
         #D <- Sl[[b]]$Di[1:Sl[[b]]$rank,]
-	D <- if (is.null(Sl[[b]]$nl.reg)) Sl[[b]]$Di[1:Sl[[b]]$rank,] else
+	D <- if (is.null(Sl[[b]]$nl.reg)) Sl[[b]]$Di[1:Sl[[b]]$rank,,drop=FALSE] else
 	        sqrt(Sl[[b]]$ev+Sl[[b]]$nl.reg)*t(Sl[[b]]$U)
         D.norm <- norm(D); D <- D/D.norm
         if (sparse) {
@@ -346,7 +346,7 @@ Sl.setup <- function(G,cholesky=FALSE,no.repara=FALSE,sparse=FALSE,keepS=FALSE) 
           indr <- Sl[[b]]$start:(Sl[[b]]$start+nrow(D)-1); E[indr,indc] <- D
 	}
 	## and then the total penalty matrix ...
-        D <- if (is.null(Sl[[b]]$nl.reg)) crossprod(Sl[[b]]$Di[1:Sl[[b]]$rank,]) else
+        D <- if (is.null(Sl[[b]]$nl.reg)) crossprod(Sl[[b]]$Di[1:Sl[[b]]$rank,,drop=FALSE]) else
 	        Sl[[b]]$U %*% ((Sl[[b]]$ev+Sl[[b]]$nl.reg)*t(Sl[[b]]$U))
         D <- D/D.norm^2
 	if (sparse) {
@@ -496,27 +496,31 @@ Sl.inirep <- function(Sl,X,l=0,r=0,nt=1) {
 ##       Di (t(D) if no Di indicating D orthogonal),
 ##       positive for transform D, 1 for transform, 2 for its transpose.
 ## Aim is for simpler and cleaner than Sl.initial.repara
-  if (length(Sl)==0 && !l && !r) return(X) ## nothing to do
-  if (is.matrix(X)) {
-    for (b in 1:length(Sl)) if (Sl[[b]]$repara) {
-      nuDi <- is.null(Sl[[b]]$Di)
-      ind <- Sl[[b]]$start:Sl[[b]]$stop
-      if (l) X[ind,] <- if (l == 1) Sl[[b]]$D%*%X[ind,,drop=FALSE] else if (l == 2) t(Sl[[b]]$D)%*%X[ind,,drop=FALSE] else
-             if (l == -1) { if (nuDi) t(Sl[[b]]$D)%*%X[ind,,drop=FALSE] else Sl[[b]]$Di%*%X[ind,,drop=FALSE] } else
-			  { if (nuDi) Sl[[b]]$D%*%X[ind,,drop=FALSE] else t(Sl[[b]]$Di)%*%X[ind,,drop=FALSE]} 
-      if (r) X[,ind] <- if (l == 1) X[,ind,drop=FALSE]%*%Sl[[b]]$D else if (l == 2) X[,ind,drop=FALSE]%*%t(Sl[[b]]$D) else
-             if (l == -1) { if (nuDi) X[,ind,drop=FALSE]%*%t(Sl[[b]]$D) else X[,ind,drop=FALSE]%*%Sl[[b]]$Di} else
-			{ if (nuDi) X[,ind,drop=FALSE]%*%Sl[[b]]$D else X[,ind,drop=FALSE]%*%t(Sl[[b]]$Di)}			
-    }
-  } else { ## it's a vector
-    for (b in 1:length(Sl)) if (Sl[[b]]$repara) {
-      ind <- Sl[[b]]$start:Sl[[b]]$stop; nuDi <- is.null(Sl[[b]]$Di)
-      if (l) X[ind] <- if (l == 1) Sl[[b]]$D%*%X[ind] else if (l == 2) t(Sl[[b]]$D)%*%X[ind] else
-                        if (l == -1) { if (nuDi) t(Sl[[b]]$D)%*%X[ind] else Sl[[b]]$Di%*%X[ind] } else
-			{ if (nuDi) Sl[[b]]$D%*%X[ind] else t(Sl[[b]]$Di)%*%X[ind] }
-      if (r) X[ind] <- if (l == 1) X[ind]%*%Sl[[b]]$D else if (l == 2) X[ind]%*%t(Sl[[b]]$D) else
-                        if (l == -1) { if (nuDi) X[ind]%*%t(Sl[[b]]$D) else X[ind]%*%Sl[[b]]$Di } else
-			{ if (nuDi) X[ind]%*%Sl[[b]]$D else X[ind]%*%t(Sl[[b]]$Di)}			
+  if (length(Sl)==0 || (!l && !r)) return(X) ## nothing to do
+  for (b in seq_along(Sl)) if (Sl[[b]]$repara) {
+    ind <- Sl[[b]]$start:Sl[[b]]$stop
+    D <- Sl[[b]]$D
+    if (!is.matrix(D)) { ## diagonal transform
+      if (l) {
+        d <- if (l<0) 1/D else D
+        if (is.matrix(X)) X[ind,] <- d*X[ind,,drop=FALSE] else X[ind] <- d*X[ind]
+      }
+      if (r) {
+        d <- if (r<0) 1/D else D
+        if (is.matrix(X)) X[,ind] <- t(d*t(X[,ind,drop=FALSE])) else X[ind] <- d*X[ind]
+      }
+    } else {
+      Di <- if (is.null(Sl[[b]]$Di)) t(D) else Sl[[b]]$Di
+      if (l) {
+        T <- if (l<0) Di else D
+        if (abs(l)==2) T <- t(T)
+        if (is.matrix(X)) X[ind,] <- T%*%X[ind,,drop=FALSE] else X[ind] <- T%*%X[ind]
+      }
+      if (r) {
+        T <- if (r<0) Di else D
+        if (abs(r)==2) T <- t(T)
+        if (is.matrix(X)) X[,ind] <- X[,ind,drop=FALSE]%*%T else X[ind] <- t(T)%*%X[ind]
+      }
     }
   }
   X
@@ -622,13 +626,13 @@ ldetSblock <- function(rS,rho,deriv=2,root=FALSE,nt=1) {
     E <- t(t(R[,rp])*d)
   } 
   if (r<p) { ## rank deficiency
-    R <- R[1:r,1:r]
+    R <- R[1:r,1:r,drop=FALSE]
     piv <- piv[1:r]
   }
   RrS <- list();dS1 <- rep(0,m);dS2 <- matrix(0,m,m)
   ## use dlog|S|/drhoi = lam_i tr(S^{-1}S_i) = tr(R^{-T}rS[[i]]rS[[i]]R^{-1} etc...
   for (i in 1:m) {
-    RrS[[i]] <- pforwardsolve(R,rS[[i]][piv,]/d[piv],nt=nt) ## note R transposed internally - unlike forwardsolve!!
+    RrS[[i]] <- pforwardsolve(R,rS[[i]][piv,,drop=FALSE]/d[piv],nt=nt) ## note R transposed internally - unlike forwardsolve!!
     dS1[i] <- sum(RrS[[i]]^2)*lam[i] ## dlog|S|/drhoi
     if (deriv==2) { 
       RrS[[i]] <- pcrossprod(RrS[[i]],trans=TRUE,nt=nt)
@@ -651,11 +655,11 @@ ginv1 <- function(a) {
   r <- attr(R,"rank")
   r <- Rrank(R)
   b <- a*0
-  E <- R[1:r,]*0
-  E[,piv] <- R[1:r,]
+  E <- R[1:r,,drop=FALSE]*0
+  E[,piv] <- R[1:r,,drop=FALSE]
   E <- t(t(E)/da)
   piv <- piv[1:r]
-  b[piv,piv] <- chol2inv(R[1:r,1:r])
+  b[piv,piv] <- chol2inv(R[1:r,1:r,drop=FALSE])
   b <- t(t(da*b)*da)
   ldet <- sum(log(diag(R)[1:r])) - sum(log(da))
   list(inv = b, ldet = ldet,E=E)
@@ -856,17 +860,25 @@ ldetS <- function(Sl,rho,fixed,np,root=FALSE,Stot=FALSE,repara=TRUE,nt=1,deriv=2
             ## diag(E)[ind] <- exp(rho[k.sp]*.5) ## sqrt smoothing param
 	    .Call(C_wdiag,E,ind,rep(exp(rho[k.sp]*.5),length(ind)))
 	  }  
+        } else if (is.null(Sl[[b]]$Di) && is.null(Sl[[b]]$nl.reg)) {
+          ind <- (Sl[[b]]$start:Sl[[b]]$stop)[Sl[[b]]$ind]
+          D <- exp(rho[k.sp]*.5)/Sl[[b]]$D[Sl[[b]]$ind]
+          if (sparse) {
+            E$i[[b]] <- E$j[[b]] <- ind; E$x[[b]] <- D
+          } else {
+            diag(E)[ind] <- D
+          }
         } else { ## root has to be in original parameterization...
           if (sparse) {
 	    ## dgTMatrix is triplet form, which makes combining easier...
-	    D <- if (is.null(Sl[[b]]$nl.reg)) as(as(as(Sl[[b]]$Di[1:Sl[[b]]$rank,]* exp(rho[k.sp]*.5), "dMatrix"),
+	    D <- if (is.null(Sl[[b]]$nl.reg)) as(as(as(Sl[[b]]$Di[1:Sl[[b]]$rank,,drop=FALSE]* exp(rho[k.sp]*.5), "dMatrix"),
 	         "generalMatrix"), "TsparseMatrix") else as(as(as(sqrt(Sl[[b]]$ev*exp(rho[k.sp])+Sl[[b]]$nl.reg)*
 		 t(Sl[[b]]$U) , "dMatrix"), "generalMatrix"), "TsparseMatrix")	 
 	    E$i[[b]] <- D@i + Sl[[b]]$start
 	    E$j[[b]] <- D@j + Sl[[b]]$start
 	    E$x[[b]] <- D@x
 	  } else {
-            D <- if (is.null(Sl[[b]]$nl.reg)) Sl[[b]]$Di[1:Sl[[b]]$rank,]* exp(rho[k.sp]*.5) else
+            D <- if (is.null(Sl[[b]]$nl.reg)) Sl[[b]]$Di[1:Sl[[b]]$rank,,drop=FALSE]* exp(rho[k.sp]*.5) else
 	         sqrt(Sl[[b]]$ev*exp(rho[k.sp])+Sl[[b]]$nl.reg)*t(Sl[[b]]$U)
             indc <- Sl[[b]]$start:(Sl[[b]]$start+ncol(D)-1)
             indr <- Sl[[b]]$start:(Sl[[b]]$start+nrow(D)-1)
@@ -896,14 +908,14 @@ ldetS <- function(Sl,rho,fixed,np,root=FALSE,Stot=FALSE,repara=TRUE,nt=1,deriv=2
         } else { ## non-diagonal branch
           if (sparse) {
 	    ## dgTMatrix is triplet form, which makes combining easier...
-	    D <- if (is.null(Sl[[b]]$nl.reg)) as(as(as(crossprod(Sl[[b]]$Di[1:Sl[[b]]$rank,]) * exp(rho[k.sp]), "dMatrix"),
+	    D <- if (is.null(Sl[[b]]$nl.reg)) as(as(as(crossprod(Sl[[b]]$Di[1:Sl[[b]]$rank,,drop=FALSE]) * exp(rho[k.sp]), "dMatrix"),
 	         "generalMatrix"), "TsparseMatrix") else as(as(as(Sl[[b]]$U%*%((Sl[[b]]$ev*exp(rho[k.sp])+Sl[[b]]$nl.reg)*
 		 t(Sl[[b]]$U)), "dMatrix"), "generalMatrix"), "TsparseMatrix")	 
 	    S$i[[b]] <- D@i + Sl[[b]]$start
 	    S$j[[b]] <- D@j + Sl[[b]]$start
 	    S$x[[b]] <- D@x
 	  } else {
-            D <- if (is.null(Sl[[b]]$nl.reg)) crossprod(Sl[[b]]$Di[1:Sl[[b]]$rank,]) * exp(rho[k.sp]) else
+            D <- if (is.null(Sl[[b]]$nl.reg)) crossprod(Sl[[b]]$Di[1:Sl[[b]]$rank,,drop=FALSE]) * exp(rho[k.sp]) else
 	         Sl[[b]]$U%*%((Sl[[b]]$ev*exp(rho[k.sp])+Sl[[b]]$nl.reg)*t(Sl[[b]]$U))
             indc <- Sl[[b]]$start:(Sl[[b]]$start+ncol(D)-1)
             indr <- Sl[[b]]$start:(Sl[[b]]$start+nrow(D)-1)
@@ -925,7 +937,7 @@ ldetS <- function(Sl,rho,fixed,np,root=FALSE,Stot=FALSE,repara=TRUE,nt=1,deriv=2
       } else {
         grp <- if (repara) gam.reparam(Sl[[b]]$rS,lsp=rho[ind],deriv=deriv) else 
              ldetSblock(Sl[[b]]$rS,rho[ind],deriv=deriv,root=root,nt=nt)
-	grp$St <- if (repara) grp$S else grp$E     
+	grp$St <- if (repara) grp$S else if (root) crossprod(grp$E) else grp$E     
 	grp$det0 <- 0     
       }
       Sl[[b]]$lambda <- exp(rho[ind])
@@ -1476,10 +1488,10 @@ Sl.iftChol <- function(Sl,XX,R,d,beta,piv,nt=1) {
   bSb1 <- colSums(beta*D)
   if (inherits(R,c("dgCMatrix","dtCMatrix"))) { ## sparse R
     Dd <- Diagonal(length(d),1/d)
-    db[piv,] <- -as(solve(R,solve(t(R),(Dd %*% D)[piv,])),"matrix")
+    db[piv,] <- -as(solve(R,solve(t(R),(Dd %*% D)[piv,,drop=FALSE])),"matrix")
     db <- as(Dd %*% db,"matrix")
   } else { ## dense R
-    D1 <- .Call(C_mgcv_Rpforwardsolve,R,D[piv,]/d[piv],nt) ## note R transposed internally unlike forwardsolve
+    D1 <- .Call(C_mgcv_Rpforwardsolve,R,D[piv,,drop=FALSE]/d[piv],nt) ## note R transposed internally unlike forwardsolve
     db[piv,] <- -.Call(C_mgcv_Rpbacksolve,R,D1,nt)/d[piv]
   }
   S.db <- Sl.mult(Sl,db,k=0)
@@ -1535,6 +1547,8 @@ Sl.ncv <- function(y,Xd,k,ks,ts,dt,v,qc,nei,Sl,XX,w,f,rho,nt=c(1,1),L=NULL,rho0=
   betar <- Sl.initial.repara(Sl,beta,inverse=TRUE,both.sides=FALSE,cov=FALSE)
   mu <- Xbd(Xd,betar,k,ks,ts,dt,v,qc,drop)
   rsd <- y-mu
+  ## CNCV reads n residuals and returns one per neighbourhood.
+  if (length(nei$md)>length(rsd)) rsd <- c(rsd,numeric(length(nei$md)-length(rsd)))
   G <- matrix(0,p,p)
   if (nt[2]>1) {
     P <- pbsi(R,nt=nt[2],copy=TRUE) ## invert R 
@@ -1966,11 +1980,12 @@ Sl.drop <- function(Sl,drop,np) {
   if (dropped.blocks) {
     new.b <- 1
     for (i in 1:length(Sl)) {
-      if (Sl[[b]]$rank>0) {
-        Sl[[new.b]] <- Sl[[b]]
+      if (Sl[[i]]$rank>0) {
+        Sl[[new.b]] <- Sl[[i]]
         new.b <- new.b + 1
       }
     }
+    if (new.b<=length(Sl)) Sl[new.b:length(Sl)] <- NULL
   }
   attr(Sl,"drop") <- drop
   Sl

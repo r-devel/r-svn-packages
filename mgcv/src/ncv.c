@@ -263,7 +263,7 @@ SEXP ncv(SEXP x, SEXP hi, SEXP W1, SEXP W2, SEXP DB, SEXP DW, SEXP rS, SEXP IND,
                LOOCV is recovered if ind = 0:(n-1) and each points neighbourhood is just itself.     
  */
   SEXP S,kr;
-  int maxn,i,nsp,n,p,*m,*k,j,l,ii,i0,ki,q,p2,one=1,deriv,kk,error=0,jj,nm,*ind,nth,*mi,io,io0,no;
+  int maxn,pg,i,nsp,n,p,*m,*k,j,l,ii,i0,ki,q,p2,one=1,deriv,kk,error=0,jj,nm,*ind,nth,*mi,io,io0,no;
   double *X,*g,*g1,*gp,*p1,*Hp,*Hi,*Xi,xx,*xip,*xip0,z,*Hd,w1ki,w2ki,*wXi,*d,*w1,*w2,*eta,
     *deta,*beta,*dg,*dgp,*dwX,*wp,*wp1,*db=NULL,*dw=NULL,*rSj,*sp,*d1,*dbp,*dH=NULL,*xp,*wxp,*bp,*bp1,*dwXi,*cgwork,*dlet=NULL;
   char trans = 'T',ntrans = 'N';
@@ -273,7 +273,7 @@ SEXP ncv(SEXP x, SEXP hi, SEXP W1, SEXP W2, SEXP DB, SEXP DW, SEXP rS, SEXP IND,
   K = PROTECT(coerceVector(K,INTSXP)); /* otherwise R might be storing as double on entry */
   deriv = asInteger(DERIV);
   mi = INTEGER(MI);m = INTEGER(M); k = INTEGER(K);ind = INTEGER(IND);
-  nsp = length(rS);
+  nsp = length(SP);
   nth = ncols(DETA)-nsp; /* how many non-sp parameters are there - first cols of db and dw relate to these */
   sp = REAL(SP);
   w1=REAL(W1);w2=REAL(W2);
@@ -283,8 +283,6 @@ SEXP ncv(SEXP x, SEXP hi, SEXP W1, SEXP W2, SEXP DB, SEXP DW, SEXP rS, SEXP IND,
   no = length(IND); /* number of output lp values */
   nm = length(M); /* number of elements in cross validated eta - need not be n*/
   Hp = (double *)CALLOC((size_t) p2,sizeof(double));
-  g = (double *)CALLOC((size_t) 3*p,sizeof(double));
-  g1 = g + p;dg = g1 + p;
   d = (double *)CALLOC((size_t) 2*p,sizeof(double)); /* perturbation to beta on dropping y_i and its neighbours */
   cgwork = (double *)CALLOC((size_t) p*5,sizeof(double));
   d1 = d + p;
@@ -293,6 +291,9 @@ SEXP ncv(SEXP x, SEXP hi, SEXP W1, SEXP W2, SEXP DB, SEXP DW, SEXP rS, SEXP IND,
   for (j=0;j<nm;j++) {
     i = m[j]; if (i-ii>maxn) maxn = i-ii; ii = i;
   }  
+  pg = p; if (pg<maxn) pg=maxn;
+  g = (double *)CALLOC((size_t) (pg+2*p),sizeof(double));
+  g1 = g + pg;dg = g1 + p;
   Xi = (double *)CALLOC((size_t) p*maxn,sizeof(double)); /* holds sub-matrix removed for this neighbourhood */
   wXi = (double *)CALLOC((size_t) p*maxn,sizeof(double)); /* equivalent pre-multiplied by diag(w2) */
   dwXi = (double *)CALLOC((size_t) p*maxn,sizeof(double)); /* equivalent pre-multiplied by d diag(w2)/d rho_j */
@@ -302,9 +303,10 @@ SEXP ncv(SEXP x, SEXP hi, SEXP W1, SEXP W2, SEXP DB, SEXP DW, SEXP rS, SEXP IND,
   for (xip0 = X,xip=dwX,q=0;q<p;q++) for (wp=w2,wp1=wp+n;wp<wp1;wp++,xip++,xip0++) *xip = *xip0 * *wp;
   xx=1.0;z=0.0;
   F77_CALL(dgemm)(&trans,&ntrans,&p,&p,&n,&xx,X,&n,dwX,&n,&z,Hd,&p FCONE FCONE);
-  for (j=0;j<nsp;j++) {
+  for (j=0;j<length(rS);j++) {
+    double lambda = j<nsp ? sp[j] : 1.0; /* final root may be a fixed penalty */
     S = VECTOR_ELT(rS, j);rSj = REAL(S);q = ncols(S);
-    F77_CALL(dgemm)(&ntrans,&trans,&p,&p,&q,sp+j,rSj,&p,rSj,&p,&xx,Hd,&p FCONE FCONE);
+    F77_CALL(dgemm)(&ntrans,&trans,&p,&p,&q,&lambda,rSj,&p,rSj,&p,&xx,Hd,&p FCONE FCONE);
   }  
   if (deriv>0) { /* derivarives of Hessian, dH/drho_j, needed */
     db=REAL(DB);dw=REAL(DW);dlet = REAL(DLET);
@@ -371,11 +373,11 @@ SEXP ncv(SEXP x, SEXP hi, SEXP W1, SEXP W2, SEXP DB, SEXP DW, SEXP rS, SEXP IND,
       for (xx=0.0,xip=Xi,bp=db+p*l,bp1=bp+p;bp<bp1;bp++,xip+=maxn) xx += *xip * *bp;
       for (dgp=dg,xip=wXi,p1=dg+p;dgp < p1;dgp++,xip+= maxn) *dgp = - *xip * xx;
       jj = i0;
-      if (l<nth) for (xx=dlet[l*n+k[jj]],dgp=dg,xip=Xi,p1=dg+p;dgp < p1;dgp++,xip+= maxn) *dgp = - *xip * xx;
+      if (l<nth) for (xx=dlet[l*n+k[jj]],dgp=dg,xip=Xi,p1=dg+p;dgp < p1;dgp++,xip+= maxn) *dgp -= *xip * xx;
       for (jj++,j=1;j<q;j++,jj++) { /* loop over remaining neighbours */
         for (xx=0.0,xip=Xi+j,bp=db+p*l,bp1=bp+p;bp<bp1;bp++,xip+=maxn) xx += *xip * *bp;
         for (dgp=dg,xip=wXi+j,p1=dg+p;dgp < p1;dgp++,xip+= maxn) *dgp -= *xip * xx;
-	if (l<nth) for (xx=dlet[l*n+k[jj]],dgp=dg,xip=Xi,p1=dg+p;dgp < p1;dgp++,xip+= maxn) *dgp = - *xip * xx;
+	if (l<nth) for (xx=dlet[l*n+k[jj]],dgp=dg,xip=Xi+j,p1=dg+p;dgp < p1;dgp++,xip+= maxn) *dgp -= *xip * xx;
       }
       /* Now subtract dH/drho_j d */
       /* First create diag(dw[,l])Xi */
@@ -406,6 +408,27 @@ SEXP ncv(SEXP x, SEXP hi, SEXP W1, SEXP W2, SEXP DB, SEXP DW, SEXP rS, SEXP IND,
 
 
 
+
+/* Return zero for a failed downdate, including a scalar factor. */
+static int ncv_chol_up(double *R,double *u,int *n,int *up,double *eps) {
+  double z;
+  if (*n==1) {
+    if (*up) *R = hypot(*R,*u);
+    else {
+      z = fabs(*u / *R);
+      if (!(z < 1.0)) return 0;
+      if (z > 1.0 - *eps) z = 1.0 - *eps;
+      *R *= sqrt((1.0-z)*(1.0+z));
+    }
+    return 1;
+  }
+  chol_up(R,u,n,up,eps);
+  if (R[1] < -0.5) {
+    R[1] = 0.0;
+    return 0;
+  }
+  return 1;
+}
 
 SEXP Rncv(SEXP x, SEXP r, SEXP W1, SEXP W2, SEXP DB, SEXP DW, SEXP rS, SEXP IND, SEXP MI, SEXP M, SEXP K,SEXP BETA, SEXP SP, SEXP ETA,
 	   SEXP DETA,SEXP DLET,SEXP DERIV,SEXP EPS,SEXP NT) {
@@ -451,7 +474,7 @@ SEXP Rncv(SEXP x, SEXP r, SEXP W1, SEXP W2, SEXP DB, SEXP DW, SEXP rS, SEXP IND,
   deriv = asInteger(DERIV);
   nt = asInteger(NT);
   mi = INTEGER(MI);m = INTEGER(M); k = INTEGER(K);ind = INTEGER(IND);
-  nsp = length(rS);
+  nsp = length(SP);
   nth = ncols(DETA)-nsp; /* how many non-sp parameters are there - first cols of db and dw relate to these */
   sp = REAL(SP);
   w1=REAL(W1);w2=REAL(W2);
@@ -537,9 +560,8 @@ SEXP Rncv(SEXP x, SEXP r, SEXP W1, SEXP W2, SEXP DB, SEXP DW, SEXP rS, SEXP IND,
       *dp = xx*alpha;
     }
     if (w2ki<0) j=1; else j=0; /* update or downdate ? */
-    chol_up(R0+p2*tid,d+tid*p,&p,&j,&eps);
-    if (*(R0+p2*tid+1) < -0.5) { /* is update positive definite? */
-      pdef=0;*(R0+p2*tid+1)=0.0; 
+    if (!ncv_chol_up(R0+p2*tid,d+tid*p,&p,&j,&eps)) {
+      pdef=0; 
       for (p0=R0+p2*tid,p3=R,j=0;j<p;j++,p0+=p,p3+=p) for (q=0;q<=j;q++) p0[q] = p3[q]; /* restore factor to state before update attempt */
       for (p0=ddbuf+p*nddbuf+tid*pmaxn,p3=d+tid*p,j=0;j<p;j++) p0[j] = p3[j]; /* store the skipped update */
       nddbuf++;
@@ -560,9 +582,8 @@ SEXP Rncv(SEXP x, SEXP r, SEXP W1, SEXP W2, SEXP DB, SEXP DW, SEXP rS, SEXP IND,
         for (p0=Rb+p2*tid,p3=R0+p2*tid,j=0;j<p;j++,p0+=p,p3+=p) for (l=0;l<=j;l++) p0[l] = p3[l]; /* backup state of R0 before attempting downdate */
         j=0;
       }
-      chol_up(R0+p2*tid,d+tid*p,&p,&j,&eps);
-      if (*(R0+p2*tid+1)< -0.5) { /* is update positive definite? */
-	pdef=0;*(R0+p2*tid+1) = 0.0;
+      if (!ncv_chol_up(R0+p2*tid,d+tid*p,&p,&j,&eps)) {
+	pdef=0;
 	for (p0=R0+tid*p2,p3=Rb+tid*p2,j=0;j<p;j++,p0+=p,p3+=p) for (l=0;l<=j;l++) p0[l] = p3[l]; /* restore factor to state before update attempt */
         for (p0=ddbuf+p*nddbuf+pmaxn*tid,p3=d+p*tid,j=0;j<p;j++) p0[j] = p3[j]; /* store the skipped update */
         nddbuf++;

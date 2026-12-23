@@ -129,7 +129,8 @@ void get_bSb(double *bSb,double *bSb1, double *bSb2,double *sp,double *E,
 { double *Sb,*Skb,*work,*work1,*p1,*p0,*p2,xx;
   int i,j,bt,ct,one=1,m,k,rSoff,mk,km,Mtot; 
   j = *q; for (i=0;i<*M;i++) if (rSncol[i]>j) j = rSncol[i];
-  j += *M0; /* work space needed */
+  if (j < *Enrow) j = *Enrow;
+  if (j < *M + *M0) j = *M + *M0; /* beta derivative product */
   
   work = (double *)CALLOC((size_t)j,sizeof(double)); 
   Sb = (double *)CALLOC((size_t)*q,sizeof(double));
@@ -3164,14 +3165,15 @@ void pls_fit1(double *y,double *X,double *w,double *wy,double *E,double *Es,int 
   }
   /* unpivot result (in z) into y */
   for (i=0;i< rank;i++) y[pivot1[i]] = z[i];
+  if (*use_wy) { /* E and y still have the same dropped columns */
+    bt=0;ct=0;mgcv_mmult(work,E,y,&bt,&ct,rE,&one,&rank);
+    for (*penalty=0.0,i=0;i < *rE;i++) *penalty += work[i]*work[i];
+  }
   /* insert zeroes for unidentifiables */
-  undrop_rows(y,*q,1,drop,n_drop); 
-  
-  if (*use_wy) { /* re-compute other results from beta, as originals appear unstable or this method requested */
-   
+  undrop_rows(y,*q,1,drop,n_drop);
+
+  if (*use_wy) { /* X has its original columns */
     bt=0;ct=0;mgcv_mmult(eta,X,y,&bt,&ct,n,&one,q);
-    bt=0;ct=0;mgcv_mmult(work,E,y,&bt,&ct,rE,&one,q);
-    for (*penalty=0.0,i=0;i < *rE;i++) *penalty += work[i]*work[i]; /* the penalty term */
   }
 
   FREE(z);

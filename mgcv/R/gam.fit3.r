@@ -53,7 +53,7 @@ gam.reparam <- function(rS,lsp,deriv) {
   for (i in 1:length(rS)) { ## unpack the rS in the new space
     crs <- ncol(rS[[i]]);
     k1 <- k0 + crs * q - 1 
-    rS[[i]] <- matrix(oo$rS[k0:k1],q,crs)
+    rS[[i]] <- if (i>M) crossprod(Qs,rS[[i]]) else matrix(oo$rS[k0:k1],q,crs)
     k0 <- k1 + 1
   }
   ## now get determinant + derivatives, if required...
@@ -182,7 +182,7 @@ gam.fit3 <- function (x, y, sp, Eb,UrS=list(),
       T <- diag(q); 
       St <- matrix(0,q,q) 
       rSncol <- sp <- rows.E <- Eb <- Sr <- 0   
-      rS <- list(0)
+      rS <- list()
       rp <- list(det=0,det1 = rep(0,0),det2 = rep(0,0),fixed.penalty=FALSE)
     }
     iter <- 0;coef <- rep(0,ncol(x))
@@ -572,6 +572,11 @@ gam.fit3 <- function (x, y, sp, Eb,UrS=list(),
          ## get dbeta/drho, original parameterization restored on return
          db.drho <- if (deriv) matrix(oo$b1,ncol(x),nSp) else NULL
          dw.drho <- if (deriv) matrix(oo$w1,length(z),nSp) else NULL ## NOTE: only deriv of Newton weights if REML=1 in gdi1 call
+         if (deriv && nrow(dw.drho)!=nrow(x)) {
+           w1 <- dw.drho
+           dw.drho <- matrix(0,nrow(x),ncol(w1))
+           dw.drho[good,] <- w1
+         }
 
          rV <- matrix(oo$rV,ncol(x),ncol(x)) ## rV%*%t(rV)*scale gives covariance matrix 
          
@@ -673,7 +678,7 @@ gam.fit3 <- function (x, y, sp, Eb,UrS=list(),
 	   ww[good] <- weg*(yg - mug)*mevg/var.mug
 	   w1[good] <- w
 	   eta.cv <- rep(0.0,length(nei$d))
-	   deta.cv <- if (deriv) matrix(0.0,length(nei$d),length(rS)) else matrix(0.0,1,length(rS))
+	   deta.cv <- if (deriv) matrix(0.0,length(nei$d),nSp) else matrix(0.0,1,nSp)
            if (nei$jackknife>2) { ## need coef changes for each NCV drop fold.
              dd <- matrix(0,ncol(x),length(nei$ma))
 	     if (deriv>0) stop("jackknife and derivatives requested together")
@@ -685,10 +690,10 @@ gam.fit3 <- function (x, y, sp, Eb,UrS=list(),
 	   R <- try(chol(crossprod(x,w1*x)+St),silent=TRUE)
 	   if (inherits(R,"try-error")) { ## use CG approach...
 	     Hi <- tcrossprod(rV) ## inverse of penalized Expected Hessian - inverse actual Hessian probably better
-             cg.iter <- .Call(C_ncv,x,Hi,ww,w1,db.drho,dw.drho,rS,nei$d-1,nei$md,nei$ma,nei$a-1,coef,exp(sp),eta.cv, deta.cv, dd, deriv1);
+             cg.iter <- .Call(C_ncv,x,Hi,ww,w1,db.drho,dw.drho,rS,nei$d-1,nei$md,nei$ma,nei$a-1,coef,exp(sp[seq_len(nSp)]),eta.cv, deta.cv, dd, deriv1);
 	     warn[[length(warn)+1]] <- "NCV positive definite update check not possible"
            } else { ## use Cholesky update approach
-	     pdef.fails <- .Call(C_Rncv,x,R,ww,w1,db.drho,dw.drho,rS,nei$d-1,nei$md,nei$ma,nei$a-1,coef,exp(sp),eta.cv, deta.cv,
+	     pdef.fails <- .Call(C_Rncv,x,R,ww,w1,db.drho,dw.drho,rS,nei$d-1,nei$md,nei$ma,nei$a-1,coef,exp(sp[seq_len(nSp)]),eta.cv, deta.cv,
 	                         dd, deriv1,.Machine$double.eps,control$ncv.threads);
 	     if (pdef.fails) warn[[length(warn)+1]] <- "some NCV updates not positive definite"
 	   }
@@ -768,7 +773,7 @@ gam.fit3 <- function (x, y, sp, Eb,UrS=list(),
              delta.3 <- delta*delta.2
   
              GCV1 <- nobs*D1/delta.2 + 2*nobs*dev*trA1*gamma/delta.3
-             GACV1 <- D1/nobs + 2*P/delta.2 * trA1 + 2*gamma*trA*P1/(delta*nobs)
+             GACV1 <- D1/nobs + 2*gamma*P/delta.2 * trA1 + 2*gamma*trA*P1/(delta*nobs)
 
              UBRE1 <- D1/nobs + gamma * trA1 *2*scale/nobs
              if (deriv==2) {
@@ -785,10 +790,10 @@ gam.fit3 <- function (x, y, sp, Eb,UrS=list(),
                GCV2 <- (GCV2 + t(GCV2))*gamma*2*nobs/delta.3 +
                       6*nobs*dev*outer(trA1,trA1)*gamma*gamma/(delta.2*delta.2) + 
                       nobs*D2/delta.2 + 2*nobs*dev*gamma*trA2/delta.3  
-               GACV2 <- D2/nobs + outer(trA1,trA1)*4*P/(delta.3) +
-                      2 * P * trA2 / delta.2 + 2 * outer(trA1,P1)/delta.2 +
-                      2 * outer(P1,trA1) *(1/(delta * nobs) + trA/(nobs*delta.2)) +
-                      2 * trA * P2 /(delta * nobs) 
+               GACV2 <- D2/nobs + outer(trA1,trA1)*4*gamma^2*P/delta.3 +
+                      2*gamma*P*trA2/delta.2 +
+                      2*gamma*(outer(trA1,P1)+outer(P1,trA1))/delta.2 +
+                      2*gamma*trA*P2/(delta*nobs)
                GACV2 <- (GACV2 + t(GACV2))*.5
                UBRE2 <- D2/nobs +2*gamma * trA2 * scale / nobs
              } ## end if (deriv==2)
@@ -830,11 +835,6 @@ gam.fit3 <- function (x, y, sp, Eb,UrS=list(),
     names(y) <- ynames
     if (deriv) {
       db.drho <- T%*%db.drho
-      if (nrow(dw.drho)!=nrow(x)) {
-        w1 <- dw.drho
-        dw.drho <- matrix(0,nrow(x),ncol(w1))
-        dw.drho[good,] <- w1
-      }
     }
     
     sumw <- sum(weights)
@@ -1668,6 +1668,7 @@ newton <- function(lsp,X,y,Eb,UrS,L,lsp0,offset,U1,Mp,family,weights,
   } else ct <- "full convergence"
   b$dVkk <- NULL
   
+  iter <- i
   if (as.logical(edge.correct)&&reml) {
     ## for those smoothing parameters that appear to be at working infinity
     ## reduce them until there is a detectable increase in RE/ML...
@@ -1716,7 +1717,7 @@ newton <- function(lsp,X,y,Eb,UrS,L,lsp0,offset,U1,Mp,family,weights,
   ## report any warnings from inner loop if outer not converged...
   #if (!is.null(b$warn)&&length(b$warn)>0&&ct!="full convergence") for (i in 1:length(b$warn)) warning(b$warn[[i]])
   if (!is.null(b$warn)&&length(b$warn)>0) for (i in 1:length(b$warn)) warning(b$warn[[i]])
-  list(score=score,lsp=lsp,lsp.full=L%*%lsp+lsp0,grad=grad,hess=hess,iter=i,
+  list(score=score,lsp=lsp,lsp.full=L%*%lsp+lsp0,grad=grad,hess=hess,iter=iter,
        conv =ct,score.hist = score.hist[!is.na(score.hist)],object=b)
 } ## newton
 
@@ -2169,7 +2170,9 @@ gam2derivative <- function(lsp,args,...)
   b<-gam.fit3(x=args$X, y=args$y, sp=lsp,Eb=args$Eb,UrS=args$UrS,
      offset = args$offset,U1=args$U1,Mp=args$Mp,family = args$family,weights=args$w,deriv=1,
      control=args$control,gamma=args$gamma,scale=args$scale,scoreType=args$scoreType,
-     null.coef=args$null.coef,n.true=args$n.true,Sl=args$Sl,nei=args$nei,...)
+     null.coef=args$null.coef,n.true=args$n.true,Sl=args$Sl,nei=args$nei,
+     dev.extra=if (is.null(args$dev.extra)) 0 else args$dev.extra,
+     pearson.extra=if (is.null(args$pearson.extra)) 0 else args$pearson.extra,...)
   ret <- b[[sname1]]
   if (!is.null(args$L)) ret <- t(args$L)%*%ret
   ret
@@ -2188,7 +2191,9 @@ gam2objective <- function(lsp,args,...)
   b<-gam.fit3(x=args$X, y=args$y, sp=lsp,Eb=args$Eb,UrS=args$UrS,
      offset = args$offset,U1=args$U1,Mp=args$Mp,family = args$family,weights=args$w,deriv=0,
      control=args$control,gamma=args$gamma,scale=args$scale,scoreType=args$scoreType,
-     null.coef=args$null.coef,n.true=args$n.true,Sl=args$Sl,start=args$start,nei=args$nei,...)
+     null.coef=args$null.coef,n.true=args$n.true,Sl=args$Sl,start=args$start,nei=args$nei,
+     dev.extra=if (is.null(args$dev.extra)) 0 else args$dev.extra,
+     pearson.extra=if (is.null(args$pearson.extra)) 0 else args$pearson.extra,...)
   ret <- b[[sname]]
   attr(ret,"full.fit") <- b
   ret
@@ -2210,7 +2215,9 @@ gam4objective <- function(lsp,args,...)
   b<-gam.fit3(x=args$X, y=args$y, sp=lsp, Eb=args$Eb,UrS=args$UrS,
      offset = args$offset,U1=args$U1,Mp=args$Mp,family = args$family,weights=args$w,deriv=1,
      control=args$control,gamma=args$gamma,scale=args$scale,scoreType=args$scoreType,
-     null.coef=args$null.coef,Sl=args$Sl,start=args$start,nei=args$nei,...)
+     null.coef=args$null.coef,n.true=args$n.true,Sl=args$Sl,start=args$start,nei=args$nei,
+     dev.extra=if (is.null(args$dev.extra)) 0 else args$dev.extra,
+     pearson.extra=if (is.null(args$pearson.extra)) 0 else args$pearson.extra,...)
   ret <- b[[sname]]
   at <- b[[sname1]]
 
@@ -2285,21 +2292,21 @@ fix.family.link.extended.family <- function(fam) {
      #eta <- fam$linkfun(mu)
      eta <- qcauchy(mu)
      ## g'' = 2*pi*pi*eta*(1+eta*eta)
-     eta/(1+eta*eta)
+     2*eta/(1+eta*eta)
     }
     fam$g3g <- function(mu) { 
      #eta <- fam$linkfun(mu)
      eta <- qcauchy(mu)
      eta2 <- eta*eta
      ## g''' = 2*pi*pi*pi*(1+3*eta2)*(1+eta2)
-     (1+3*eta2)/(1+eta2)^2
+     2*(1+3*eta2)/(1+eta2)^2
     }
     fam$g4g <- function(mu) { 
      #eta <- fam$linkfun(mu)
      eta <- qcauchy(mu)
      eta2 <- eta*eta
      ## g'''' = 2*pi^4*(8*eta+12*eta2*eta)*(1+eta2)
-     ((8+ 12*eta2)/(1+eta2)^2)*(eta/(1+eta2))
+     2*((8+ 12*eta2)/(1+eta2)^2)*(eta/(1+eta2))
     }
   } else if (link == "cloglog") {
     ## g = log(-log(1-mu)), g' = -1/(log(1-mu)*(1-mu))
@@ -2895,7 +2902,7 @@ ldTweedie <- function(y,mu=y,p=1.5,phi=1,rho=NA,theta=NA,a=1.001,b=1.999,all.der
 
   if (min(p)<1||max(p)>2) stop("p must be in [1,2]")
   ld <- cbind(y,y,y);ld <- cbind(ld,ld*NA)
-  if (work.param&&all.derivs) ld <- cbind(ld,ld[,1:3]*0,y*0)
+  if (work.param&&all.derivs) ld <- cbind(ld,ld[,1:3,drop=FALSE]*0,y*0)
   if (length(p)!=n) p <- array(p,dim=n);
   if (length(phi)!=n) phi <- array(phi,dim=n)
   if (length(mu)!=n) mu <- array(mu,dim=n)
@@ -2918,7 +2925,7 @@ ldTweedie <- function(y,mu=y,p=1.5,phi=1,rho=NA,theta=NA,a=1.001,b=1.999,all.der
     dig <- digamma(y[ind]/phi[ind]+1)
     trig <- trigamma(y[ind]/phi[ind]+1)
     ld[ind,1] <- bkt/phi[ind] - lgamma(y[ind]/phi[ind]+1)
-    ld[ind,2] <- (-bkt - y[ind] + dig[ind]*y[ind])/(phi[ind]^2)
+    ld[ind,2] <- (-bkt - y[ind] + dig*y[ind])/(phi[ind]^2)
     ld[ind,3] <- (2*bkt + 3*y[ind] - 2*dig*y[ind] - trig * y[ind]^2/phi[ind])/(phi[ind]^3)
     #return(ld) 
   }
@@ -2944,8 +2951,7 @@ ldTweedie <- function(y,mu=y,p=1.5,phi=1,rho=NA,theta=NA,a=1.001,b=1.999,all.der
       ld[ind,10] <- -ld[ind,7]/phii
     }
   }
-  if (sum(!ind)==0) return(ld)
- 
+
   ## now the non-zeros
   ind <- which(y>0&p>1&p<2)
   y <- y[ind];mu <- mu[ind];p<- p[ind]
@@ -3015,6 +3021,8 @@ ldTweedie <- function(y,mu=y,p=1.5,phi=1,rho=NA,theta=NA,a=1.001,b=1.999,all.der
     ld[ind,8] <- -a2*(onep*p*a1/mu+2*onep/twop) ## 2nd deriv w.r.t. mu
     ld[ind,9] <- a2*(-log.mu*onep*a1-a1 + onep*(y/onep^2-mu/twop^2)+mu*log.mu/twop-mu/twop^2) ## mu p
     ld[ind,10] <- a2*(mu/(phii*twop) - onep*a1/phii) ## mu phi
+  }
+  if (work.param&&all.derivs) {
     ## transform to working...
     ld[,10] <- ld[,10]*phi
     ld[,9] <- ld[,9]*dpth1
@@ -3124,6 +3132,11 @@ Tweedie <- function(p=1,link=power(0)) {
 rTweedie <- function(mu,p=1.5,phi=1) {
 ## generate Tweedie random variables, with 1<p<2, 
 ## adapted from rtweedie in the tweedie package
+  n.sim <- length(mu)
+  if (!length(p)%in%c(1,n.sim) || !length(phi)%in%c(1,n.sim))
+    stop("p and phi must have length one or length(mu)")
+  p <- rep_len(p,n.sim); phi <- rep_len(phi,n.sim)
+  if (!n.sim) return(numeric(0))
   if (any(p<=1|p>=2)) stop("p must be in (1,2)")
   if (sum(mu<0)) stop("mean, mu, must be non negative")
   if (sum(phi<=0)) stop("scale parameter must be positive")
@@ -3131,8 +3144,6 @@ rTweedie <- function(mu,p=1.5,phi=1) {
   lambda <- mu^(2-p)/((2-p)*phi)
   shape <- (2-p)/(p-1)
   scale <- phi*(p-1)*mu^(p-1)
-
-  n.sim <- length(mu)
 
   ## how many Gamma r.v.s to sum up to get Tweedie
   ## 0 => none, and a zero value
@@ -3146,11 +3157,11 @@ rTweedie <- function(mu,p=1.5,phi=1) {
 
   ## simulate gamma deviates to sum to get tweedie deviates
 
-  y <- rgamma(gs*0+1,shape=shape,scale=gs)
+  y <- rgamma(length(gs),shape=rep(shape,N),scale=gs)
 
   ## create summation index...
 
-  lab <- rep(1:length(N),N)
+  lab <- rep(seq_along(N),N)
 
   ## sum up each gamma sharing a label. 0 deviate if label does not occur
   o <- .C(C_psum,y=as.double(rep(0,n.sim)),as.double(y),as.integer(lab),as.integer(length(lab)))  

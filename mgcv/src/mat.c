@@ -734,7 +734,8 @@ int mgcv_bchol(double *A,int *piv,int *n,int *nt,int *nb) {
       } 
       if (j==0) tol = *n * xmax * DBL_EPSILON;
       Aq = A + *n * q + q; 
-      if (*Aq - dots[q]<tol) {r = j;break;} /* note Lucas (2004) has 'dots[q]' missing */
+      x = *Aq - dots[q];
+      if (!(x > 0.0) || x < tol) {r = j;break;}
       /* swap dots... */
       pd = dots + j;p1 = dots + q;
       x = *pd;*pd = *p1;*p1 = x;
@@ -798,7 +799,7 @@ int mgcv_bchol(double *A,int *piv,int *n,int *nt,int *nb) {
         for (;Aj<Aend;Aj += *n) *Aj /= x; /* upper triangle access only */ 
       }    
     } /* j loop */
-    if (r > 0) break;
+    if (r >= 0) break;
     /* now the main work - updating the trailing factor... 
        A[j:n-1,j:n-1] += - A[k:j-1,j:n-1]'A[k:j-1,j:n-1]
     */
@@ -1016,7 +1017,7 @@ int bpqr(double *A,int n,int p,double *tau,int *piv,int nb,int nt) {
   F = (double *)CALLOC((size_t) p * nb0,sizeof(double));
   if (n<p)  min_np = n; else min_np = p;
   while (jb < min_np) { // was jb<p
-    nb = p-jb;if (nb>nb0) nb = nb0;/* attempted block size */
+    nb = min_np-jb;if (nb>nb0) nb = nb0;/* attempted block size */
     for (a0=F,a1=F+nb*pb;a0<a1;a0++) *a0 = 0.0; /* F[1:pb,1:nb] = 0 - i.e. clear F */
     for (j=0;j<nb;j++) { /* loop through cols of this block */
       k = jb + j; /* index of current column of A to process */

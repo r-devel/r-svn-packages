@@ -702,7 +702,7 @@ gam.fit4 <- function(x, y, sp, Eb,UrS=list(),
          }
          if (!scale.known) { ## deal with log scale parameter derivative
 	   ncv1 <- cbind(ncv1,-dev.cv/(2*scale) - ls0$LSTH1[,1+nt])
-	   if (gamma!=1) dev1 <- cbind(dev1,-dev0/(2*scale) - ls0$lSTH1[,1+nt])
+	   if (gamma!=1) dev1 <- cbind(dev1,-dev0/(2*scale) - ls0$LSTH1[,1+nt])
          }
 	 if (gamma!=1) ncv1 <- gamma*ncv1 - (gamma-1)*dev1
        }
@@ -1015,7 +1015,8 @@ gam.fit5 <- function(x,y,lsp,Sl,weights=NULL,offset=NULL,deriv=2,family,scoreTyp
   drop <- NULL;bdrop <- rep(FALSE,q) ## by default nothing dropped
   perturbed <- 0 ## counter for number of times perturbation tried on possible saddle
 
-  for (iter in 1:(2*control$maxit)) { ## main iteration
+  maxit <- 2*control$maxit
+  for (iter in seq_len(maxit+1L)) { ## final pass refreshes L and D
     ## get Newton step... 
     if (check.deriv) { ## code for checking derivatives when debugging
       fdg <- ll$lb*0; fdh <- ll$lbb*0
@@ -1079,6 +1080,9 @@ gam.fit5 <- function(x,y,lsp,Sl,weights=NULL,offset=NULL,deriv=2,family,scoreTyp
     ipiv <- piv;ipiv[piv] <- 1:ncol(L)
 
     if (converged) break ## converged at end of previous step, so break now L and D match Hp
+    if (iter>maxit)
+      stop(gettextf("gam.fit5 iteration limit reached: max abs grad = %g",max(abs(grad))),
+           call.=FALSE)
     
     #if (iconv&&!indefinite) break ## immediate convergence - bad idea - can lead to small sp changes having zero effect on objective.
     
@@ -1143,12 +1147,12 @@ gam.fit5 <- function(x,y,lsp,Sl,weights=NULL,offset=NULL,deriv=2,family,scoreTyp
       khalf <- khalf + 1
     }
 
-    if ((is.finite(ll1)&&ll1 >= ll0&&(khalf<25||indefinite))||iter==control$maxit) { ## step ok. Accept and test
+    if (is.finite(ll1)&&ll1 >= ll0&&(khalf<25||indefinite)) { ## step ok. Accept and test
       coef <- coef + step
       grad <- ll$lb - St%*%coef
       Hp <- -ll$lbb+St
       ## convergence test...
-      ok <- (iter==control$maxit || max(abs(grad)) < control$epsilon*abs(ll0))
+      ok <- max(abs(grad)) < control$epsilon*abs(ll0)
       if (ok) { ## appears to have converged
         if (indefinite) { ## not a well defined maximum
           if (perturbed==5) stop("indefinite penalized likelihood in gam.fit5 ")
@@ -1181,8 +1185,8 @@ gam.fit5 <- function(x,y,lsp,Sl,weights=NULL,offset=NULL,deriv=2,family,scoreTyp
               xat <- attributes(x)
               xat$dim <- xat$dimnames <- NULL
               coef <- coef[-drop]
-              St <- St[-drop,-drop]
-              x <- x[,-drop] ## dropping columns from model matrix
+              St <- St[-drop,-drop,drop=FALSE]
+              x <- x[,-drop,drop=FALSE] ## dropping columns from model matrix
               if (!is.null(lpi)) { ## need to adjust column indexes as well
                 ii <- (1:q)[!bdrop];ij <- rep(NA,q)
                 ij[ii] <- 1:length(ii) ## col i of old model matrix is col ij[i] of new 
@@ -1233,9 +1237,6 @@ gam.fit5 <- function(x,y,lsp,Sl,weights=NULL,offset=NULL,deriv=2,family,scoreTyp
   ## at this stage the Hessian (of pen lik. w.r.t. coefs) should be +ve semi definite,
   ## so that the pivoted Choleski factor should exist...
   
-  if (iter == 2*control$maxit&&converged==FALSE) 
-    warn[[length(warn)+1]] <- gettextf("gam.fit5 iteration limit reached: max abs grad = %g",max(abs(grad)))
-
   ldetHp <- 2*sum(log(diag(L))) - 2 * sum(log(D)) ## log |Hp|
 
   if (!is.null(drop)) { ## create full version of coef with zeros for unidentifiable 

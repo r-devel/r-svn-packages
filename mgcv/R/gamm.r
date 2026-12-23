@@ -98,14 +98,20 @@ pdConstruct.pdTens <-
     if (m>1) for (i in 2:m) lform <- paste(lform," + as.numeric(S[[",i,"]])",sep="")
     lform <- formula(paste(lform,"-1"))
     mod1 <- lm(lform)
-    mod1.r2 <- 1-sum(residuals(mod1)^2)/sum((y-mean(y))^2)
+    yscale <- sum((y-mean(y))^2)
+    if (yscale==0) yscale <- sum(y^2)
+    mod1.r2 <- 1-sum(residuals(mod1)^2)/yscale
     y <- as.numeric(solve(crossprod(val))) ## ignore codetools complaint about this
     mod2 <- lm(lform)
-    mod2.r2 <- 1-sum(residuals(mod2)^2)/sum((y-mean(y))^2)
+    yscale <- sum((y-mean(y))^2)
+    if (yscale==0) yscale <- sum(y^2)
+    mod2.r2 <- 1-sum(residuals(mod2)^2)/yscale
     ## `value' and `val' can relate to the cov matrix or its inverse:
     ## the following seems to be only way to tell which.
     #if (summary(mod2)$r.sq>summary(mod1)$r.sq) mod1<-mod2
-    if (mod2.r2 > mod1.r2) mod1 <- mod2
+    ## Scalar fits cannot distinguish covariance from precision.
+    ## Follow pdMat's matrix-initialization convention: value is covariance.
+    if (length(y)==1L || mod2.r2 > mod1.r2) mod1 <- mod2
     value <- coef(mod1)  
     value[value <=0] <- .Machine$double.eps * mean(as.numeric(lapply(S,function(x) max(abs(x)))))
     value <- notLog2(value)
@@ -456,7 +462,7 @@ smooth2random.t2.smooth <- function(object,vnames,type=1) {
     X <- object$X[,indi,drop=FALSE] ## model matrix for this component
     D <- diag(object$S[[i]])[indi]
     diagU[indi] <- 1/sqrt(D) ## transform that reduces penalty to identity
-    X <- X%*%diag(diagU[indi])
+    X <- X%*%diag(diagU[indi],nrow=length(indi))
     fixed[indi] <- FALSE
     term.name <- new.name("Xr",vnames)
     group.name <- new.name("g",vnames)
@@ -781,19 +787,18 @@ gamm.setup <- function(formula,pterms,
 
 
 varWeights.dfo <- function(b,data)
-## get reciprocal *standard deviations* implied by the estimated variance
-## structure of an lme object, b, in *original data frame order*.
-{  w <- nlme::varWeights(b$modelStruct$varStruct) 
-   # w is not in data.frame order - it's in inner grouping level order
-   group.name <- names(b$groups) # b$groups[[i]] doesn't always retain factor ordering
-   ind <- NULL
-   order.txt <- paste("ind<-order(data[[\"",group.name[1],"\"]]",sep="")
-   if (length(b$groups)>1) for (i in 2:length(b$groups)) 
-   order.txt <- paste(order.txt,",data[[\"",group.name[i],"\"]]",sep="")
-   order.txt <- paste(order.txt,")")
-   eval(parse(text=order.txt))
-   w[ind] <- w # into data frame order
-   w
+## get reciprocal *standard deviations* in original data frame order.
+{ w <- nlme::varWeights(b$modelStruct$varStruct)
+  groups <- nlme::getGroupsFormula(b,asList=TRUE)
+  if (!is.null(b$modelStruct$corStruct)) {
+    cor.groups <- nlme::getGroupsFormula(b$modelStruct$corStruct,asList=TRUE)
+    if (length(cor.groups)>length(groups)) groups <- cor.groups
+  }
+  ## Match the ordering used by lme, including finer correlation groups.
+  groups <- nlme::getGroups(data,form=groups)
+  ind <- if (is.data.frame(groups)) do.call(order,groups) else order(groups)
+  w[ind] <- w
+  w
 }
 
 extract.lme.cov2<-function(b,data=NULL,start.level=1)
@@ -841,9 +846,9 @@ extract.lme.cov2<-function(b,data=NULL,start.level=1)
     getGroupsFormula(b$modelStruct$corStruct)
     vnames <- all.vars(nlme::getGroupsFormula(b$modelStruct$corStruct))
     ## attr(b$modelStruct$corStruct,"formula") # would include covariates
-    lab <- paste(eval(parse(text=vnames[1]),envir=b$data))
+    lab <- paste(eval(parse(text=vnames[1]),envir=data))
     if (length(vnames)>1) for (i in 2:length(vnames)) {
-      lab <- paste(lab,"/",eval(parse(text=vnames[i]),envir=b$data),sep="")
+      lab <- paste(lab,"/",eval(parse(text=vnames[i]),envir=data),sep="")
     }
     grps <- factor(lab)
   }
@@ -864,19 +869,8 @@ extract.lme.cov2<-function(b,data=NULL,start.level=1)
     ## Cgrps[Cind] is sorted by coarsest grouping factor level
     ## so e.g. y[Cind] would be data in c.g.f. order
   } else { n.cg <- 1; Cind<-1:n }
-  if (is.null(b$modelStruct$varStruct)) w<-rep(b$sigma,n) ### 
-  else {
-    w <- 1/nlme::varWeights(b$modelStruct$varStruct) 
-    # w is not in data.frame order - it's in inner grouping level order
-    group.name<-names(b$groups) # b$groups[[i]] doesn't always retain factor ordering
-    order.txt <- paste("ind<-order(data[[\"",group.name[1],"\"]]",sep="")
-    if (length(b$groups)>1) for (i in 2:length(b$groups)) 
-    order.txt <- paste(order.txt,",data[[\"",group.name[i],"\"]]",sep="")
-    order.txt <- paste(order.txt,")")
-    eval(parse(text=order.txt))
-    w[ind] <- w # into data frame order
-    w <- w*b$sigma
-  }
+  if (is.null(b$modelStruct$varStruct)) w <- rep(b$sigma,n)
+  else w <- b$sigma/varWeights.dfo(b,data)
   w <- w[Cind] # re-order in coarse group order
   if (is.null(b$modelStruct$corStruct)) V <- array(1,n) 
   else {
@@ -1018,19 +1012,8 @@ extract.lme.cov<-function(b,data=NULL,start.level=1)
   }
   grps<-nlme::getGroups(b) # labels of the innermost groupings - in data frame order
   n<-length(grps)    # number of data
-  if (is.null(b$modelStruct$varStruct)) w<-rep(b$sigma,n) ### 
-  else 
-  { w<-1/nlme::varWeights(b$modelStruct$varStruct) 
-    # w is not in data.frame order - it's in inner grouping level order
-    group.name<-names(b$groups) # b$groups[[i]] doesn't always retain factor ordering
-    order.txt <- paste("ind<-order(data[[\"",group.name[1],"\"]]",sep="")
-    if (length(b$groups)>1) for (i in 2:length(b$groups)) 
-    order.txt <- paste(order.txt,",data[[\"",group.name[i],"\"]]",sep="")
-    order.txt <- paste(order.txt,")")
-    eval(parse(text=order.txt))
-    w[ind] <- w # into data frame order
-    w<-w*b$sigma
-  }
+  if (is.null(b$modelStruct$varStruct)) w <- rep(b$sigma,n)
+  else w <- b$sigma/varWeights.dfo(b,data)
   if (is.null(b$modelStruct$corStruct)) V<-diag(n) #*b$sigma^2
   else
   { c.m<-nlme::corMatrix(b$modelStruct$corStruct) # correlation matrices for each group
@@ -1187,7 +1170,7 @@ gammPQL <- function (fixed, random, family, data, correlation, weights,
   mu.eta.val <- fam$mu.eta(eta)
   zz <- eta + (y - mu)/mu.eta.val - off
 #  wz <- fit0$weights
-  wz <- w * mu.eta.val^2/fam$variance(mustart)
+  wz <- w * mu.eta.val^2/fam$variance(mu)
   
   ## find non clashing name for pseudodata and insert in formula
   zz.name <- new.name("zz",names(data))
@@ -1300,8 +1283,6 @@ gamm <- function(formula,random=NULL,correlation=NULL,family=gaussian(),data=lis
     gmf <- eval(mf, parent.frame()) # the model frame now contains all the data, for the gam part only 
     gam.terms <- attr(gmf,"terms") # terms object for `gam' part of fit -- need this for prediction to work properly
 
-    if (!wisvf) weights <- gmf[["(weights)"]]
-
     allvars <- c(cor.vars,random.vars,vf.vars)
     if (length(allvars)) {
       mf$formula <- as.formula(paste(paste(deparse(gp$fake.formula,backtick=TRUE),collapse=""),
@@ -1309,6 +1290,9 @@ gamm <- function(formula,random=NULL,correlation=NULL,family=gaussian(),data=lis
       mf <- eval(mf, parent.frame()) # the model frame now contains *all* the data
     }
     else mf <- gmf
+    if (!wisvf) weights <- mf[["(weights)"]]
+    mustart <- mf[["(mustart)"]]
+    etastart <- mf[["(etastart)"]]
     rm(gmf)
     if (nrow(mf)<2) stop("Not enough (non-NA) data to do anything meaningful")
     ##Terms <- attr(mf,"terms")    
@@ -1501,7 +1485,7 @@ gamm <- function(formula,random=NULL,correlation=NULL,family=gaussian(),data=lis
     ## obtain XVX and S....
     first.para <- last.para <- rep(0,G$m) ## collect first and last para info relevant to expanded Xf
     if (fs.present) { ## First create expanded Xf...
-      Xf <- G$Xf[,1:G$nsdf,drop=FALSE] 
+      Xf <- G$Xf[,seq_len(G$nsdf),drop=FALSE] 
       if (G$m>0) for (i in 1:G$m) {# Accumulate the total model matrix
         ind <- object$smooth[[i]]$first.para:object$smooth[[i]]$last.para
         if (is.null(object$smooth[[i]]$fac)) { ## normal smooth
@@ -1624,9 +1608,9 @@ gamm <- function(formula,random=NULL,correlation=NULL,family=gaussian(),data=lis
 
     names(object$coefficients) <- term.names  # note - won't work on matrices!!
     names(object$edf) <- term.names
-    if (is.null(weights)) object$prior.weights <- object$y*0+1
+    if (!lme.used) object$prior.weights <- ret$lme$w
     else if (wisvf) object$prior.weights <- varWeights.dfo(ret$lme,mf)^2
-    else object$prior.weights <- ret$lme$w
+    else object$prior.weights <- object$y*0+1
     
     object$weights <- object$prior.weights   
 
